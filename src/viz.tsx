@@ -89,3 +89,27 @@ export function WeekBars({ counts, today }: { counts: Map<number, number>; today
     </>
   );
 }
+
+/** Points left each day of the sprint against the ideal line. */
+export function Burndown({ p }: { p: Project }) {
+  const sp = p.sprint; const items = p.dev ?? [];
+  if (!sp) return null;
+  const s0 = dayNum(parseYmd(sp.start)), e0 = Math.max(dayNum(parseYmd(sp.end)), s0 + 1);
+  const total = items.reduce((a, i) => a + i.points, 0) || 1;
+  const today = dayNum(new Date());
+  const X = (d: number) => 40 + ((d - s0) / (e0 - s0)) * 360;
+  const Y = (v: number) => 20 + (1 - v / total) * 126;
+  const left = (d: number) => total - items.filter(i => i.done && (i.doneAt ? dayNum(parseYmd(i.doneAt)) <= d : true)).reduce((a, i) => a + i.points, 0);
+  const upto = Math.min(today, e0);
+  const pts: string[] = [];
+  for (let d = s0; d <= upto; d++) pts.push(`${X(d).toFixed(1)} ${Y(left(d)).toFixed(1)}`);
+  return (
+    <svg viewBox="0 0 420 180" style={{ width: '100%', maxWidth: 640 }} role="img" aria-label={`${sp.name} burndown: ${left(upto)} of ${total} points left`}>
+      <g stroke="#F1EBDC" strokeOpacity=".15"><path d="M40 20 H400 M40 62 H400 M40 104 H400 M40 146 H400" /></g>
+      <path d={`M${X(s0)} ${Y(total)} L${X(e0)} ${Y(0)}`} stroke="#F1EBDC" strokeOpacity=".5" strokeWidth="2" strokeDasharray="6 5" fill="none" />
+      {pts.length > 0 && <path d={`M${pts.join(' L')}`} stroke="#D9A441" strokeWidth="4" fill="none" strokeLinejoin="round" />}
+      {pts.length > 0 && <circle cx={X(upto)} cy={Y(left(upto))} r="6" fill="#D9A441" />}
+      <g fontFamily="'IBM Plex Mono', monospace" fontSize="11" fill="#F1EBDC" fillOpacity=".7"><text x="6" y="24">{total}</text><text x="14" y="150">0</text></g>
+    </svg>
+  );
+}

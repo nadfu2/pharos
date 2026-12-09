@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { allLabels, labelStyle, newProject, useStore, type Status } from './store';
+import { TAB_DEFS, allLabels, defaultTabs, labelStyle, newProject, useStore, type Status } from './store';
 import { useAuth } from './auth';
 
 export function LogoMark({ size = 22 }: { size?: number }) {
@@ -91,9 +91,13 @@ export function NewProjectModal({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<'learning' | 'creative'>('learning');
   const [count, setCount] = useState(4);
   const chosen = (own.trim() || label).trim();
+  const [tabs, setTabs] = useState<string[] | null>(null);
+  const tabSet = tabs ?? defaultTabs(chosen);
   const create = () => {
     if (!name.trim()) return;
     const p = newProject(name.trim(), kind, chosen, labelStyle(chosen).bg, Math.max(0, Math.min(30, count)));
+    p.tabs = tabSet;
+    if (!tabSet.includes('modules')) p.units = [];
     update(s => { s.projects.push(p); log(s, `Created ${p.name}`, p.id); });
     onClose();
     nav(`/p/${p.id}`);
@@ -113,8 +117,12 @@ export function NewProjectModal({ onClose }: { onClose: () => void }) {
         <input className="field" value={own} maxLength={24} onChange={e => setOwn(e.target.value)} placeholder="Or type your own label" />
       </div>
       <details className="more">
-        <summary className="mono">Customise (modules, stages)</summary>
+        <summary className="mono">Customise tabs, modules, stages</summary>
         <div className="col" style={{ marginTop: 10 }}>
+          <span className="mono" style={{ fontSize: 12 }}>Tabs to use</span>
+          <div className="chips">
+            {TAB_DEFS.map(t => { const on = tabSet.includes(t.id); return <button key={t.id} type="button" className={`ob ${on ? 'on' : ''}`} aria-pressed={on} title={t.note} onClick={() => setTabs(on ? tabSet.filter(i => i !== t.id) : [...tabSet, t.id])}>{t.label({ kind })}</button>; })}
+          </div>
           <div className="row">
             <button className={`ob ${kind === 'learning' ? 'on' : ''}`} onClick={() => setKind('learning')}>Modules</button>
             <button className={`ob ${kind === 'creative' ? 'on' : ''}`} onClick={() => setKind('creative')}>Stages</button>

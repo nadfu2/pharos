@@ -1,17 +1,15 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { parseYmd, progress, unitWord, useProject, useStore, ymd, TINTS, folderStyle, projectLabel } from '../store';
+import { parseYmd, progress, unitWord, useProject, useStore, ymd, TINTS, TAB_DEFS, folderStyle, projectLabel, hasTab, tabsOf } from '../store';
+import { hostOf } from './Links';
 import { Modal, Ring, StatusPill } from '../ui';
-import { Gauge, Heatmap, MilestoneTrack, WeekBars, useActivityDays } from '../viz';
+import { Burndown, Gauge, Heatmap, MilestoneTrack, WeekBars, useActivityDays } from '../viz';
 
 export default function ProjectLayout() {
   const { pid } = useParams();
   const { project: p, updateProject } = useProject(pid);
   if (!p) return <div className="empty">This folder doesn't exist any more. <Link to="/" style={{ textDecoration: 'underline' }}>Back home</Link></div>;
-  const tabs: [string, string][] = [
-    ['', 'Overview'], ['modules', p.kind === 'learning' ? 'Modules' : 'Stages'], ['planner', 'Planner'], ['files', 'Files'],
-    ['mini', 'Mini projects'], ['reflections', 'Reflections'], ['code', 'Code'], ['doc', 'Docs'],
-  ];
+  const tabs: [string, string][] = [['', 'Overview'], ...tabsOf(p).map(id => [id, TAB_DEFS.find(t => t.id === id)!.label(p)] as [string, string])];
   const label = projectLabel(p); const st = folderStyle(p);
   return (
     <section className="sheet" style={{ background: st.bg, color: st.fg }}>
@@ -64,6 +62,10 @@ export function Overview() {
   const short = (d: string) => parseYmd(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const nextDue = p.units.filter(u => u.due && u.status !== 'done').sort((a, b) => a.due!.localeCompare(b.due!))[0];
   const act = useActivityDays(p, state);
+  const showUnits = hasTab(p, 'modules') || p.units.length > 0;
+  const devLeft = (p.dev ?? []).filter(i => !i.done).reduce((a, i) => a + i.points, 0);
+  const bugs = (p.dev ?? []).filter(i => i.kind === 'bug' && !i.done).length;
+  const nextRel = (p.releases ?? []).find(r => !r.done);
   const byPerson = new Map<string, number>();
   p.messages.forEach(m => byPerson.set(m.author, (byPerson.get(m.author) ?? 0) + 1));
   const people = [state.profile.name || 'Me', ...p.collaborators];
@@ -71,6 +73,7 @@ export function Overview() {
   const colorOf = (n: string) => state.friends.find(f => f.name === n)?.color || (n === (state.profile.name || 'Me') ? '#D9CDB4' : '#93A174');
   return (
     <div className="col" style={{ gap: 20 }}>
+      {showUnits && <>
       <div className="bento">
         <div className="tile b-ink">
           <Ring pct={progress(p)} size={130} fg="#D9A441" />
@@ -127,6 +130,58 @@ export function Overview() {
         <span className="mono" style={{ opacity: .75 }}>Milestones</span>
         <MilestoneTrack p={p} />
       </div>
+      </>}
+
+      {(hasTab(p, 'sprint') || hasTab(p, 'roadmap')) && (
+        <div className="kpis">
+          {hasTab(p, 'sprint') && <Link to="sprint" className="tile b-ink kpi"><span className="mono" style={{ opacity: .75 }}>Sprint points left</span><span className="an">{devLeft}</span></Link>}
+          {hasTab(p, 'roadmap') && <Link to="roadmap" className="tile b-olive kpi"><span className="mono" style={{ opacity: .75 }}>Next release</span><span className="an">{nextRel?.name ?? 'None'}</span></Link>}
+          {hasTab(p, 'sprint') && <Link to="sprint" className="tile b-slate kpi"><span className="mono">Open bugs</span><span className="an">{bugs}</span></Link>}
+          {hasTab(p, 'roadmap') && <Link to="roadmap" className="tile b-sand kpi"><span className="mono">On the roadmap now</span><span className="an">{(p.roadmap ?? []).filter(r => r.lane === 'now').length}</span></Link>}
+        </div>
+      )}
+      {(hasTab(p, 'sprint') || hasTab(p, 'roadmap')) && (
+        <div className="bento2">
+          {hasTab(p, 'sprint') && (
+            <div className="tile b-ink" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <span className="mono" style={{ opacity: .75 }}>{p.sprint?.name ?? 'Sprint'} burndown</span>
+              {p.sprint && (p.dev ?? []).length ? <Burndown p={p} /> : <span style={{ opacity: .8 }}>Add work items in <Link to="sprint" style={{ textDecoration: 'underline' }}>Sprint</Link> to see the burndown.</span>}
+            </div>
+          )}
+          {hasTab(p, 'roadmap') && (
+            <div className="tile b-sand" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+              <span className="mono">Roadmap</span>
+              <div className="lanes">
+                {(['now', 'next', 'later'] as const).map((l, k) => (
+                  <div key={l} className="col" style={{ gap: 6 }}>
+                    <span className="mono" style={{ fontSize: 11 }}>{l}</span>
+                    {(p.roadmap ?? []).filter(r => r.lane === l).slice(0, 3).map(r => <span key={r.id} className="lane-card clamp1" style={{ background: ['#D9A441', '#8C95A6', '#BFB397'][k], fontSize: 13 }}>{r.title}</span>)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {hasTab(p, 'roadmap') && (p.releases ?? []).length > 0 && (
+        <div className="tile b-slate" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+          <span className="mono">Releases</span>
+          <ol className="rel">{(p.releases ?? []).map(r => <li key={r.id}><i className={`rel-dot ${r.done ? 'on' : ''}`} /><span className="mono">{r.name}</span></li>)}</ol>
+        </div>
+      )}
+      {hasTab(p, 'links') && (p.links ?? []).length > 0 && (
+        <div className="tile b-sand" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+          <span className="row" style={{ justifyContent: 'space-between' }}><span className="mono">Pinned apps and pages</span><Link to="links" className="mono" style={{ textDecoration: 'underline' }}>Manage</Link></span>
+          <div className="pins">
+            {(p.links ?? []).slice(0, 6).map(l => (
+              <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className="pin" style={{ background: '#D9CDB4' }}>
+                <span className="pin-ico an">{l.title[0]}</span>
+                <span style={{ minWidth: 0 }}><strong className="clamp1" style={{ display: 'block' }}>{l.title}</strong><span className="mono clamp1" style={{ display: 'block', fontSize: 11, opacity: .7, textTransform: 'none' }}>{hostOf(l.url)}</span></span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="bento2">
         <div className="tile b-sand" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 14 }}>
@@ -183,6 +238,14 @@ function SettingsModal({ onClose, onDeleted }: { onClose: () => void; onDeleted:
         <div className="row" role="radiogroup" aria-label="Folder colour">
           <button role="radio" aria-checked={!p.tint} className="ob" style={{ minHeight: 34 }} onClick={() => updateProject(x => { delete x.tint; })}>{!p.tint ? '✓ ' : ''}Match label</button>
           {TINTS.map(c => <button key={c} role="radio" aria-checked={p.tint === c} aria-label={`Colour ${c}`} onClick={() => updateProject(x => { x.tint = c; })} style={{ width: 34, height: 34, borderRadius: 6, background: c, border: p.tint === c ? '3px solid #2A2520' : '1.5px solid #2A2520', cursor: 'pointer' }} />)}
+        </div>
+      </div>
+      <div className="col" style={{ gap: 6 }}>
+        <span className="mono" style={{ fontSize: 12 }}>Tabs to show</span>
+        <div className="chips">
+          {TAB_DEFS.map(t => { const on = tabsOf(p).includes(t.id); return (
+            <button key={t.id} className={`ob ${on ? 'on' : ''}`} aria-pressed={on} title={t.note} onClick={() => updateProject(x => { const cur = tabsOf(x); x.tabs = on ? cur.filter(i => i !== t.id) : [...cur, t.id]; })}>{t.label(p)}</button>
+          ); })}
         </div>
       </div>
       {!confirm ? <button className="ob" style={{ alignSelf: 'flex-start', color: '#A9533C' }} onClick={() => setConfirm(true)}>Delete project</button> : (

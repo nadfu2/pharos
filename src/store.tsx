@@ -27,9 +27,17 @@ export interface Mini {
 }
 export interface Snippet { id: string; name: string; lang: 'python' | 'javascript' | 'text'; code: string }
 export interface Doc { id: string; title: string; html: string; updated: number }
+export interface PinLink { id: string; title: string; url: string; kind: 'web' | 'app' | 'repo' | 'doc' }
+export interface RoadItem { id: string; title: string; lane: 'now' | 'next' | 'later' }
+export interface Release { id: string; name: string; date?: string; done: boolean }
+export interface DevItem { id: string; title: string; kind: 'task' | 'bug'; points: number; done: boolean; doneAt?: string }
 export interface Project {
   id: string; name: string; kind: 'learning' | 'creative'; category: string; color: string;
   description: string; finished: boolean; created: number; collaborators: string[];
+  /** Which optional tabs this project shows. Missing means the original set. */
+  tabs?: string[];
+  links?: PinLink[]; roadmap?: RoadItem[]; releases?: Release[]; dev?: DevItem[];
+  sprint?: { name: string; start: string; end: string };
   /** Folder colour chosen by hand. Missing means the colour follows the label. */
   tint?: string;
   /** Chat channels for this project's group. Missing means just "general". */
@@ -83,6 +91,30 @@ export function allLabels(projects: Project[]) {
   for (const n of [...Object.keys(LABEL_PRESETS), ...projects.map(projectLabel)]) if (!out.some(x => sameLabel(x, n))) out.push(n);
   return out;
 }
+export const TAB_DEFS: { id: string; label: (p: { kind: string }) => string; note: string }[] = [
+  { id: 'modules', label: p => (p.kind === 'learning' ? 'Modules' : 'Stages'), note: 'Break the work into parts' },
+  { id: 'timeline', label: () => 'Timeline', note: 'Gantt chart of dates' },
+  { id: 'planner', label: () => 'Planner', note: 'Calendar and events' },
+  { id: 'files', label: () => 'Files', note: 'Keep documents together' },
+  { id: 'links', label: () => 'Links', note: 'Pin web pages and apps' },
+  { id: 'roadmap', label: () => 'Roadmap', note: 'Now, next, later and releases' },
+  { id: 'sprint', label: () => 'Sprint', note: 'Tasks, bugs and burndown' },
+  { id: 'mini', label: () => 'Mini projects', note: 'Small builds along the way' },
+  { id: 'reflections', label: () => 'Reflections', note: 'Notes on how it is going' },
+  { id: 'code', label: () => 'Code', note: 'Snippets you can run' },
+  { id: 'doc', label: () => 'Docs', note: 'Write documents' },
+];
+const LEGACY_TABS = ['modules', 'timeline', 'planner', 'files', 'links', 'mini', 'reflections', 'code', 'doc'];
+export function defaultTabs(label: string): string[] {
+  const l = label.trim().toLowerCase();
+  if (l === 'company') return ['timeline', 'roadmap', 'sprint', 'links', 'files', 'doc'];
+  if (l === 'personal') return ['modules', 'planner', 'files', 'links'];
+  if (l === 'creative') return ['modules', 'timeline', 'files', 'links', 'doc'];
+  return ['modules', 'timeline', 'planner', 'files', 'mini', 'code', 'doc'];
+}
+export const tabsOf = (p: Project) => TAB_DEFS.map(t => t.id).filter(id => (p.tabs ?? LEGACY_TABS).includes(id));
+export const hasTab = (p: Project, id: string) => tabsOf(p).includes(id);
+
 export const channelsOf = (p: Project) => (p.channels && p.channels.length ? p.channels : ['general']);
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

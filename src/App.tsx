@@ -13,6 +13,10 @@ import Planner from './pages/Planner';
 import Files from './pages/Files';
 import Minis from './pages/Minis';
 import Groups from './pages/Groups';
+import Timeline from './pages/Timeline';
+import Links from './pages/Links';
+import Roadmap from './pages/Roadmap';
+import Sprint from './pages/Sprint';
 import Reflections from './pages/Reflections';
 import Code from './pages/Code';
 const DocPage = lazy(() => import('./pages/Doc'));
@@ -40,6 +44,10 @@ function Shell() {
         <Route path="/p/:pid" element={<ProjectLayout />}>
           <Route index element={<Overview />} />
           <Route path="modules" element={<Modules />} />
+          <Route path="timeline" element={<Timeline />} />
+          <Route path="links" element={<Links />} />
+          <Route path="roadmap" element={<Roadmap />} />
+          <Route path="sprint" element={<Sprint />} />
           <Route path="planner" element={<Planner />} />
           <Route path="files" element={<Files />} />
           <Route path="mini" element={<Minis />} />

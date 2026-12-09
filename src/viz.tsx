@@ -20,7 +20,7 @@ export function Gauge({ days, max = 30, fg = '#F1EBDC' }: { days: number; max?: 
   );
 }
 
-/** Dated units laid out along a line, with a marker for today. */
+/** Dated units laid out along a line, with a marker for today. Long lists only label the key ones. */
 export function MilestoneTrack({ p }: { p: Project }) {
   const pts = p.units.filter(u => u.due).map(u => ({ u, t: parseYmd(u.due!).getTime() })).sort((a, b) => a.t - b.t);
   if (!pts.length) return <span style={{ opacity: .75 }}>Add due dates to your modules and they show up here as milestones.</span>;
@@ -29,24 +29,38 @@ export function MilestoneTrack({ p }: { p: Project }) {
   const span = Math.max(hi - lo, DAY);
   const x = (t: number) => 40 + ((t - lo) / span) * 720;
   const next = pts.find(q => q.u.status !== 'done');
+  const many = pts.length > 6;
+  const size = many ? 9 : 11;
+  const labelled = (i: number) => !many || pts[i].u === next?.u || i === pts.length - 1 || (i === 0 && pts[0].t < today);
+  const anchor = (cx: number) => (cx < 110 ? 'start' : cx > 690 ? 'end' : 'middle');
+  const fmt = (n: string) => (n.length > 24 ? n.slice(0, 23) + '…' : n);
+  // month ticks under the line
+  const months: { t: number; n: string }[] = [];
+  for (let d = new Date(new Date(lo).getFullYear(), new Date(lo).getMonth() + 1, 1); d.getTime() <= hi; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push({ t: d.getTime(), n: d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase() });
+  const step = Math.ceil(months.length / 9) || 1;
   return (
-    <svg viewBox="0 0 800 140" style={{ width: '100%', height: 'auto' }} role="img" aria-label={`${pts.length} milestones from ${short(ymd(new Date(lo)))} to ${short(ymd(new Date(hi)))}`}>
-      <path d="M40 66 H760" stroke="#F1EBDC" strokeOpacity=".3" strokeWidth="3" />
-      <path d={`M40 66 H${x(today).toFixed(0)}`} stroke="#F1EBDC" strokeWidth="4" />
+    <svg viewBox="0 0 800 150" style={{ width: '100%', height: 'auto' }} role="img" aria-label={`${pts.length} milestones from ${short(ymd(new Date(lo)))} to ${short(ymd(new Date(hi)))}${next ? `; next is ${next.u.title}` : ''}`}>
+      <path d="M40 70 H760" stroke="#F1EBDC" strokeOpacity=".3" strokeWidth="3" />
+      <path d={`M40 70 H${x(today).toFixed(0)}`} stroke="#F1EBDC" strokeWidth="4" />
+      {months.filter((_, i) => i % step === 0).map(m => (
+        <g key={m.t}><path d={`M${x(m.t).toFixed(0)} 98 V104`} stroke="#F1EBDC" strokeOpacity=".4" /><text x={x(m.t)} y="120" textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize="11" fill="#F1EBDC" fillOpacity=".5">{m.n}</text></g>
+      ))}
       {pts.map(({ u, t }, i) => {
         const cx = x(t);
-        const fill = u.status === 'done' ? '#F1EBDC' : u === next?.u || u.status === 'doing' ? '#D9A441' : 'none';
-        const up = i % 2 === 0;
+        const fill = u.status === 'done' ? '#F1EBDC' : u === next?.u || u.status === 'doing' ? '#D9A441' : '#1E1D1B';
         return (
           <g key={u.id}>
-            <rect x={cx - 11} y={55} width="22" height="22" transform={`rotate(45 ${cx} 66)`} fill={fill} stroke="#F1EBDC" strokeWidth="2.5" />
-            <text x={cx} y={up ? 30 : 112} textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize="12" fill="#F1EBDC">{u.title.length > 20 ? u.title.slice(0, 19) + '…' : u.title}</text>
-            <text x={cx} y={up ? 44 : 126} textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize="11" fill="#F1EBDC" fillOpacity=".65">{short(u.due!).toUpperCase()}</text>
+            <title>{`${u.title}, ${short(u.due!)}`}</title>
+            <rect x={cx - size} y={70 - size} width={size * 2} height={size * 2} transform={`rotate(45 ${cx} 70)`} fill={fill} stroke="#F1EBDC" strokeWidth="2" />
+            {labelled(i) && <>
+              <text x={cx} y="28" textAnchor={anchor(cx)} fontFamily="'IBM Plex Mono', monospace" fontSize="12" fill="#F1EBDC">{fmt(u.title)}</text>
+              <text x={cx} y="44" textAnchor={anchor(cx)} fontFamily="'IBM Plex Mono', monospace" fontSize="11" fill="#F1EBDC" fillOpacity=".65">{short(u.due!).toUpperCase()}</text>
+            </>}
           </g>
         );
       })}
-      <path d={`M${x(today).toFixed(0)} 46 V86`} stroke="#C9694E" strokeWidth="2.5" />
-      <text x={x(today)} y="98" textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize="11" fontWeight="600" fill="#C9694E" style={{ display: pts.length > 8 ? 'none' : undefined }}>TODAY</text>
+      <path d={`M${x(today).toFixed(0)} 52 V90`} stroke="#C9694E" strokeWidth="2.5" />
+      <text x={x(today)} y="140" textAnchor="middle" fontFamily="'IBM Plex Mono', monospace" fontSize="11" fontWeight="600" fill="#C9694E">TODAY</text>
     </svg>
   );
 }

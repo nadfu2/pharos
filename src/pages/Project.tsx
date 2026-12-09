@@ -112,14 +112,14 @@ export function Overview() {
           <Link to="modules" className="mono" style={{ textDecoration: 'underline' }}>See all</Link>
         </span>
         {p.units.length === 0 ? <span className="muted">No {word.toLowerCase()}s yet.</span> : (
-          <div className="blocks" role="list">
+          <div className={`blocks ${p.units.length > 12 ? 'many' : ''}`} role="list">
             {p.units.map((u, i) => (
               <div key={u.id} role="listitem" className="blk">
                 <button className={`bk ${u.status}`} title={`${u.title}. Click to change status.`} aria-label={`${u.title}, ${u.status}`}
                   onClick={() => updateProject((x, s) => { const n = ({ todo: 'doing', doing: 'done', done: 'todo' } as const)[x.units[i].status]; x.units[i].status = n; if (n === 'done') log(s, `${u.title} marked done`, x.id); })}>
                   {u.status === 'done' ? '✓' : u.status === 'doing' ? '…' : ''}
                 </button>
-                <span className="mono" style={{ fontSize: 11 }}>{i + 1}{u.due ? ` · ${short(u.due)}` : ''}</span>
+                <span className="mono" style={{ fontSize: 11 }}>{i + 1}{u.due && p.units.length <= 12 ? ` · ${short(u.due)}` : ''}</span>
               </div>
             ))}
           </div>

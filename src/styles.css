@@ -264,3 +264,5 @@ table.tbl input:focus { outline: 2px solid var(--slate); background: #fff; }
 .kpi { flex-direction: column; align-items: flex-start; gap: 6px; }
 .kpi .an { font-size: 48px; line-height: 1; }
 @media (max-width: 900px) { .lanes { grid-template-columns: 1fr; } }
+.tile svg { flex: none; }
+.blocks.many { gap: 6px; } .blocks.many .blk { width: 44px; } .blocks.many .bk { height: 40px; padding: 4px 6px; font-size: 16px; }

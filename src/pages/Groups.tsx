@@ -18,13 +18,19 @@ export default function Groups() {
   const groups = state.projects.filter(p => !p.finished && !p.archived);
   const g: Project | undefined = groups.find(p => p.id === sp.get('g')) ?? groups[0];
   const channels = g ? channelsOf(g) : [];
+  const voices = g?.voice ?? [];
+  const vSel = g && voices.includes(sp.get('v') ?? '') ? sp.get('v')! : '';
   const ch = g && channels.includes(sp.get('c') ?? '') ? sp.get('c')! : 'general';
+  const mic = useMic();
+  const [addingVoice, setAddingVoice] = useState(false);
   const [text, setText] = useState('');
   const [pending, setPending] = useState<File[]>([]);
   const [err, setErr] = useState('');
   const [over, setOver] = useState(false);
   const [adding, setAdding] = useState<string | null>(null); // '' = new channel, 'name' = sub-channel of name
   const [newName, setNewName] = useState('');
+  const [closed, setClosed] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('pharos:closed-channels') || '{}'); } catch { return {}; } });
+  const toggle = (key: string) => setClosed(c => { const n = { ...c, [key]: !c[key] }; try { localStorage.setItem('pharos:closed-channels', JSON.stringify(n)); } catch { /* private mode */ } return n; });
   const endRef = useRef<HTMLDivElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const me = state.profile.name || 'Me';
@@ -35,6 +41,19 @@ export default function Groups() {
   const st = labelStyle(projectLabel(g));
   const colorOf = (name: string) => state.friends.find(f => f.name === name)?.color || (name === me ? '#D9A441' : '#93A174');
   const go = (id: string, c?: string) => setSp(c ? { g: id, c } : { g: id });
+  const goVoice = (id: string, v: string) => setSp({ g: id, v });
+  const inCall = (v: string) => mic.room === `${g.id}:${v}`;
+  const addVoice = () => {
+    const n = slug(newName); if (!n) return;
+    update(s => { const p = s.projects.find(x => x.id === g.id); if (p && !(p.voice ?? []).includes(n)) p.voice = [...(p.voice ?? []), n]; });
+    setNewName(''); setAddingVoice(false); goVoice(g.id, n);
+  };
+  const removeVoice = (v: string) => {
+    if (!confirm(`Remove the voice channel ${v}?`)) return;
+    if (inCall(v)) mic.leave();
+    update(s => { const p = s.projects.find(x => x.id === g.id); if (p) p.voice = (p.voice ?? []).filter(x => x !== v); });
+    go(g.id);
+  };
   const count = (p: Project, c: string) => p.messages.filter(m => chan(m) === c).length;
   const tops = channels.filter(c => !parentOf(c));
   const subs = (t: string) => channels.filter(c => parentOf(c) === t);
@@ -80,8 +99,11 @@ export default function Groups() {
     go(g.id);
   };
   const people = [me, ...g.collaborators];
-  const row = (c: string, sub = false) => (
+  const row = (c: string, sub = false, kids = 0, isOpen = true) => (
     <div key={c} className={`chrow ${sub ? 'sub' : ''}`}>
+      {!sub && (kids > 0
+        ? <button className="caret" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${c} sub-channels`} onClick={() => toggle(`${g.id}:${c}`)}>{isOpen ? '▾' : '▸'}</button>
+        : <span className="caret" aria-hidden="true" />)}
       <button className={`cch ${c === ch ? 'on' : ''}`} onClick={() => go(g.id, c)} aria-current={c === ch ? 'true' : undefined}>
         <span><span style={{ opacity: .6 }}>{sub ? '↳ ' : '# '}</span>{sub ? c.split('/')[1] : c}</span>
         {count(g, c) > 0 && <span className="cnt">{count(g, c)}</span>}
@@ -110,18 +132,72 @@ export default function Groups() {
         <span className="an" style={{ fontSize: 28, lineHeight: 1, padding: '0 14px' }}>{g.name}</span>
         <span className="mono" style={{ padding: '8px 14px 14px', opacity: .65 }}>{projectLabel(g)} · {people.length} member{people.length === 1 ? '' : 's'}</span>
         <details open className="csec"><summary className="mono">Channels</summary>
-          {tops.map(t => (
-            <div key={t}>
-              {row(t)}
-              {subs(t).map(c => row(c, true))}
-              {adding === t && <div style={{ paddingLeft: 16 }}>{nameInput}</div>}
-            </div>
-          ))}
+          {tops.map(t => {
+            const kids = subs(t);
+            const isOpen = !closed[`${g.id}:${t}`] || parentOf(ch) === t || adding === t;
+            return (
+              <div key={t}>
+                {row(t, false, kids.length, isOpen)}
+                {isOpen && kids.map(c => row(c, true))}
+                {!isOpen && kids.some(c => count(g, c) > 0) && <span className="mono" style={{ paddingLeft: 40, fontSize: 11, opacity: .7 }}>{kids.reduce((a, c) => a + count(g, c), 0)} in sub-channels</span>}
+                {adding === t && <div style={{ paddingLeft: 28 }}>{nameInput}</div>}
+              </div>
+            );
+          })}
           {adding === ''
             ? nameInput
             : <button className="cch" style={{ border: '1.5px dashed #F1EBDC', justifyContent: 'center', marginTop: 8 }} onClick={() => { setAdding(''); setNewName(''); }}>+ Add channel</button>}
         </details>
+        <details open className="csec" style={{ marginTop: 6 }}><summary className="mono">Voice channels</summary>
+          {voices.map(v => (
+            <div key={v}>
+              <div className="chrow">
+                <span className="caret" aria-hidden="true" />
+                <button className={`cch ${vSel === v ? 'on' : ''}`} onClick={() => goVoice(g.id, v)} aria-current={vSel === v ? 'true' : undefined}><span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><span style={{ opacity: .7, display: 'inline-flex' }}><SpeakerIcon /></span>{v}</span></button>
+                <button className="chx" aria-label={`Remove voice channel ${v}`} title="Remove voice channel" onClick={() => removeVoice(v)}>×</button>
+              </div>
+              {inCall(v) && <div className="vwho"><span className={`vdot ${mic.speaking ? 'on' : ''}`} />{me}{mic.muted && <span style={{ opacity: .7 }}> (muted)</span>}</div>}
+            </div>
+          ))}
+          {addingVoice
+            ? <div className="row" style={{ padding: '6px 6px 0', flexWrap: 'nowrap' }}>
+                <input className="field" autoFocus value={newName} maxLength={24} placeholder="lounge" aria-label="New voice channel name" onChange={e => setNewName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addVoice(); if (e.key === 'Escape') setAddingVoice(false); }} />
+                <button className="ob" style={{ color: '#F1EBDC', borderColor: '#F1EBDC' }} onClick={addVoice}>Add</button>
+              </div>
+            : <button className="cch" style={{ border: '1.5px dashed #F1EBDC', justifyContent: 'center', marginTop: 8 }} onClick={() => { setAddingVoice(true); setNewName(''); }}>+ Add voice channel</button>}
+        </details>
+        {mic.room && (
+          <div className="vbar" role="status">
+            <span className="row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}><i className="vdot on" /><span style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13 }}>Voice connected</strong><span className="clamp1" style={{ display: 'block', fontSize: 12, opacity: .75 }}>{mic.room.split(':')[1]}</span></span></span>
+            <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+              <button className="vbtn" aria-pressed={mic.muted} aria-label={mic.muted ? 'Unmute microphone' : 'Mute microphone'} title={mic.muted ? 'Unmute' : 'Mute'} onClick={mic.toggleMute} style={mic.muted ? { background: '#C9694E' } : undefined}><MicIcon off={mic.muted} /></button>
+              <button className="vbtn" aria-label="Leave voice channel" title="Leave" onClick={mic.leave}>Leave</button>
+            </span>
+          </div>
+        )}
       </aside>
+      {vSel ? (
+        <div className="cmain">
+          <header className="chead">
+            <span className="row" style={{ gap: 10 }}><SpeakerIcon size={20} /><strong style={{ fontSize: 19 }}>{vSel}</strong><span className="muted" style={{ marginLeft: 4 }}>{g.name}</span></span>
+            <Link to={`/p/${g.id}`} className="ghost" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, background: st.bg, color: st.fg, borderStyle: 'solid' }}>Open project</Link>
+          </header>
+          <div className="cmsgs" style={{ alignItems: 'center', justifyContent: 'center', gap: 26 }}>
+            <div className="vgrid">
+              {inCall(vSel)
+                ? <div className="vtile"><span className={`vavatar ${mic.speaking ? 'on' : ''}`} style={{ background: colorOf(me) }}>{me[0]}</span><strong>{me}</strong><span className="mono muted" style={{ fontSize: 11 }}>{mic.muted ? 'Muted' : mic.speaking ? 'Speaking' : 'Connected'}</span></div>
+                : <span className="muted">Nobody is in this channel.</span>}
+            </div>
+            {mic.error && <span role="alert" style={{ color: '#A9533C', fontWeight: 600, maxWidth: 460, textAlign: 'center' }}>{mic.error}</span>}
+            <div className="row" style={{ justifyContent: 'center' }}>
+              {inCall(vSel)
+                ? <><button className="ob" onClick={mic.toggleMute} aria-pressed={mic.muted} style={{ minHeight: 48 }}>{mic.muted ? 'Unmute' : 'Mute'}</button><button className="btn" onClick={mic.leave}>Leave channel</button></>
+                : <button className="btn" onClick={() => mic.join(`${g.id}:${vSel}`)}>Join voice</button>}
+            </div>
+            <p className="muted" style={{ maxWidth: 460, textAlign: 'center', fontSize: 14, margin: 0 }}>Voice calls with friends need shared groups, which are not built yet. For now joining tests your microphone and shows when you are speaking. Nothing is recorded or sent anywhere.</p>
+          </div>
+        </div>
+      ) : (
       <div className="cmain" onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={e => { if (e.currentTarget === e.target) setOver(false); }} onDrop={e => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }} style={over ? { outline: '3px dashed #1E1D1B', outlineOffset: -8 } : undefined}>
         <header className="chead">
           <span><strong style={{ fontSize: 19 }}># {nice(ch)}</strong><span className="muted" style={{ marginLeft: 12 }}>{g.name}</span></span>
@@ -165,6 +241,7 @@ export default function Groups() {
           <button className="btn" onClick={send} disabled={!text.trim() && !pending.length}>Send</button>
         </div>
       </div>
+      )}
     </section>
   );
 }
@@ -196,4 +273,57 @@ function FileCard({ f }: { f: Attachment }) {
       </div>
     </div>
   );
+}
+
+/** Microphone for a voice channel. Joining asks for the mic and shows when you are speaking. */
+function useMic() {
+  const [room, setRoom] = useState<string | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [error, setError] = useState('');
+  const stream = useRef<MediaStream | null>(null);
+  const raf = useRef(0);
+  const ctx = useRef<AudioContext | null>(null);
+  const mutedRef = useRef(false);
+  const stop = () => {
+    cancelAnimationFrame(raf.current);
+    stream.current?.getTracks().forEach(t => t.stop()); stream.current = null;
+    ctx.current?.close().catch(() => {}); ctx.current = null;
+    setSpeaking(false);
+  };
+  const join = async (key: string) => {
+    stop(); setError('');
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.current = s; mutedRef.current = false; setMuted(false);
+      const ac = new AudioContext(); ctx.current = ac;
+      const an = ac.createAnalyser(); an.fftSize = 512;
+      ac.createMediaStreamSource(s).connect(an);
+      const buf = new Uint8Array(an.fftSize); let last = false;
+      const tick = () => {
+        an.getByteTimeDomainData(buf);
+        let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+        const now = !mutedRef.current && m / 128 > 0.08;
+        if (now !== last) { last = now; setSpeaking(now); }
+        raf.current = requestAnimationFrame(tick);
+      };
+      tick(); setRoom(key);
+    } catch (e) {
+      setRoom(null);
+      setError((e as Error).name === 'NotAllowedError' ? 'Microphone access is blocked. Allow it from the lock icon in the address bar, then try again.'
+        : (e as Error).name === 'NotFoundError' ? 'No microphone was found.' : 'Could not start the microphone on this browser.');
+    }
+  };
+  const leave = () => { stop(); setRoom(null); };
+  const toggleMute = () => { const m = !mutedRef.current; mutedRef.current = m; setMuted(m); stream.current?.getAudioTracks().forEach(t => { t.enabled = !m; }); if (m) setSpeaking(false); };
+  useEffect(() => stop, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return { room, muted, speaking, error, join, leave, toggleMute };
+}
+
+function SpeakerIcon({ size = 16 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12" /></svg>;
+}
+function MicIcon({ off, size = 18 }: { off?: boolean; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />{off && <path d="M4 4l16 16" />}</svg>;
 }

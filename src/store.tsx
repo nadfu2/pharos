@@ -45,6 +45,8 @@ export interface Project {
   tint?: string;
   /** Chat channels for this project's group. Missing means just "general". */
   channels?: string[];
+  /** Voice channels, shown beside the text channels. */
+  voice?: string[];
   units: Unit[]; events: CalEvent[]; files: FileMeta[]; messages: Message[];
   reflections: Reflection[]; minis: Mini[]; snippets: Snippet[]; docs: Doc[];
 }

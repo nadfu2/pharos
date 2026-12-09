@@ -24,9 +24,12 @@ export default function ProjectLayout() {
           <div className="row" style={{ gap: 12 }}>
             <Ring pct={progress(p)} size={56} fg={st.fg} />
             <span className="an" style={{ fontSize: 40 }}>{progress(p)}%</span>
-            <span className="row" style={{ gap: 5 }} role="radiogroup" aria-label="Folder colour">
+            <details className="pop">
+              <summary className="ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40, borderColor: st.fg, listStyle: 'none' }}><i style={{ width: 14, height: 14, borderRadius: '50%', background: st.fg, display: 'inline-block' }} />Colour</summary>
+            <span className="row pop-body" style={{ gap: 6, background: '#FBF7EF', padding: 10, borderRadius: 8, boxShadow: '0 6px 20px rgba(0,0,0,.25\u0029' }} role="radiogroup" aria-label="Folder colour">
               {TINTS.map(c => <button key={c} role="radio" aria-checked={(p.tint ?? st.bg) === c} aria-label={`Colour ${c}`} title="Folder colour" onClick={() => updateProject(x => { x.tint = c; })} style={{ width: 22, height: 22, borderRadius: '50%', background: c, border: (p.tint ?? st.bg) === c ? `3px solid ${st.fg}` : `1.5px solid ${st.fg}`, cursor: 'pointer', padding: 0 }} />)}
             </span>
+            </details>
             <Link to={`/groups?g=${p.id}`} className="ghost" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, borderColor: st.fg }}>Group chat</Link>
           </div>
         </div>
@@ -55,12 +58,68 @@ export function Overview() {
     ...p.units.filter(u => u.due && u.status !== 'done').map(u => ({ id: u.id, date: u.due!, title: `${u.title} due`, time: '' })),
   ].filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
   const word = unitWord(p);
+  const done = p.units.filter(u => u.status === 'done').length;
+  const days = (d: string) => Math.round((parseYmd(d).getTime() - parseYmd(today).getTime()) / 86400000);
+  const short = (d: string) => parseYmd(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const dueIn = next?.due ? days(next.due) : null;
+  const st = folderStyle(p);
   return (
-    <div className="col" style={{ gap: 26 }}>
-      <div className="grid2">
-        <div className="col">
-          <span className="mono">About</span>
-          <textarea className="field" rows={3} value={p.description} placeholder="What is this project for?"
+    <div className="col" style={{ gap: 24 }}>
+      <div className="tiles">
+        <div className="tile">
+          <Ring pct={progress(p)} size={92} fg="#1E1D1B" />
+          <div className="col" style={{ gap: 2 }}>
+            <span className="an" style={{ fontSize: 40, lineHeight: 1 }}>{done}/{p.units.length}</span>
+            <span className="mono muted">{word}s done</span>
+          </div>
+        </div>
+        <div className="tile">
+          <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
+            <span className="mono muted">Up next</span>
+            {next ? <>
+              <span className="an clamp" style={{ fontSize: 24, lineHeight: 1.05 }}>{next.title}</span>
+              <Link to="modules" className="mono" style={{ textDecoration: 'underline' }}>Open {word.toLowerCase()} →</Link>
+            </> : <span className="muted">{p.units.length ? 'All done.' : `No ${word.toLowerCase()}s yet.`}</span>}
+          </div>
+          {dueIn !== null && <div className="col" style={{ alignItems: 'center', gap: 0 }}>
+            <span className="an" style={{ fontSize: 44, lineHeight: 1, color: dueIn < 0 ? '#A9533C' : undefined }}>{Math.abs(dueIn)}</span>
+            <span className="mono muted" style={{ fontSize: 11 }}>{dueIn < 0 ? 'days late' : dueIn === 0 ? 'today' : 'days left'}</span>
+          </div>}
+        </div>
+        <div className="tile">
+          <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
+            <span className="mono muted">Coming up</span>
+            {upcoming.length === 0 && <span className="muted">Nothing scheduled.</span>}
+            {upcoming.slice(0, 3).map(e => (
+              <span key={e.id} className="row" style={{ flexWrap: 'nowrap', gap: 8, fontSize: 14 }}>
+                <span className="mono" style={{ flex: 'none' }}>{short(e.date)}</span><span className="clamp1">{e.title.replace(/ due$/, '')}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="col" style={{ gap: 8 }}>
+        <span className="row" style={{ justifyContent: 'space-between' }}>
+          <span className="mono">{word}s</span>
+          <Link to="modules" className="mono muted" style={{ textDecoration: 'underline' }}>See all</Link>
+        </span>
+        {p.units.length === 0 ? <span className="muted">No {word.toLowerCase()}s yet.</span> : (
+          <div className="track" role="list">
+            {p.units.map((u, i) => (
+              <button key={u.id} role="listitem" className={`step ${u.status} ${u === next ? 'now' : ''}`} title={`${i + 1}. ${u.title}: ${u.status === 'todo' ? 'to do' : u.status === 'doing' ? 'in progress' : 'done'}. Click to change.`}
+                aria-label={`${u.title}, ${u.status}`} style={{ ['--c' as string]: st.bg }}
+                onClick={() => updateProject((x, s) => { const n = ({ todo: 'doing', doing: 'done', done: 'todo' } as const)[x.units[i].status]; x.units[i].status = n; if (n === 'done') log(s, `${u.title} marked done`, x.id); })}>{i + 1}</button>
+            ))}
+          </div>
+        )}
+        <span className="muted" style={{ fontSize: 13 }}>Click a square to change its status: empty, half, filled.</span>
+      </div>
+
+      <details className="more">
+        <summary className="mono">About and people</summary>
+        <div className="col" style={{ marginTop: 10 }}>
+          <textarea className="field" rows={2} value={p.description} placeholder="What is this project for?" aria-label="About this project"
             onChange={e => updateProject(x => { x.description = e.target.value; })} />
           <div className="row">
             <span className="mono">With</span>
@@ -73,53 +132,7 @@ export function Overview() {
             </select>
           </div>
         </div>
-        <div className="card col" style={{ background: '#fff' }}>
-          <span className="mono">Up next</span>
-          {next ? (
-            <>
-              <span className="an" style={{ fontSize: 28, lineHeight: 1.05 }}>{word} {p.units.indexOf(next) + 1}: {next.title}</span>
-              <div className="row"><StatusPill status={next.status} />{next.due && <span className="mono muted">Due {parseYmd(next.due).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</div>
-              <Link to="modules" className="ob" style={{ alignSelf: 'flex-start' }}>Open {word.toLowerCase()} →</Link>
-            </>
-          ) : <span className="muted">{p.units.length ? `All ${word.toLowerCase()}s done.` : `No ${word.toLowerCase()}s yet.`}</span>}
-        </div>
-      </div>
-
-      <div className="grid2">
-        <div className="col">
-          <span className="mono">{word}s</span>
-          {p.units.map((u, i) => (
-            <div key={u.id} className="row" style={{ flexWrap: 'nowrap', borderBottom: '1px solid #E4DCCD', paddingBottom: 6 }}>
-              <span className="num" style={{ fontSize: 18, width: 30 }}>{String(i + 1).padStart(2, '0')}</span>
-              <span className="grow">{u.title}</span>
-              <StatusPill status={u.status} onChange={s => updateProject((x, st) => { x.units[i].status = s; if (s === 'done') log(st, `${u.title} marked done`, x.id); })} />
-            </div>
-          ))}
-        </div>
-        <div className="col" style={{ gap: 18 }}>
-          <div className="col">
-            <span className="mono">Coming up</span>
-            {upcoming.length === 0 && <span className="muted">Nothing scheduled.</span>}
-            {upcoming.map(e => (
-              <div key={e.id} className="row" style={{ flexWrap: 'nowrap' }}>
-                <span className="mono" style={{ width: 110 }}>{parseYmd(e.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                <span className="grow">{e.title}</span><span className="mono muted">{e.time}</span>
-              </div>
-            ))}
-          </div>
-          <div className="col">
-            <span className="mono">Latest in group chat</span>
-            {p.messages.slice(-2).map(m => <div key={m.id}><strong>{m.author}</strong> <span className="muted" style={{ fontSize: 13 }}>{timeAgo(m.at)}</span><div>{m.text}</div></div>)}
-            {p.messages.length === 0 && <span className="muted">No messages yet.</span>}
-          </div>
-          <div className="row">
-            <span className="pill">{p.files.length} files</span>
-            <span className="pill">{p.minis.length} mini projects</span>
-            <span className="pill">{p.docs.length} docs</span>
-            <span className="pill">{p.reflections.length} reflections</span>
-          </div>
-        </div>
-      </div>
+      </details>
 
       <div className="row" style={{ borderTop: '1px solid #CFC6B5', paddingTop: 16 }}>
         <button className="ob" onClick={() => setSettings(true)}>Project settings</button>

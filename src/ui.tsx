@@ -5,15 +5,12 @@ import { useAuth } from './auth';
 
 export function LogoMark({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size} height={size * 1.75} viewBox="150 80 212 370" aria-hidden="true">
-      <polygon points="214,200 298,200 318,420 194,420" fill="#FBF7EF" stroke="#1E1D1B" strokeWidth="12" strokeLinejoin="round" />
-      <polygon points="209,255 303,255 305.7,285 206.3,285" fill="#C9694E" />
-      <polygon points="202.2,330 309.8,330 312.6,360 199.4,360" fill="#C9694E" />
-      <rect x="198" y="188" width="116" height="12" fill="#1E1D1B" />
-      <rect x="226" y="140" width="60" height="48" fill="#D9A441" stroke="#1E1D1B" strokeWidth="8" />
-      <polygon points="216,140 256,106 296,140" fill="#1E1D1B" />
-      <circle cx="256" cy="98" r="7" fill="#1E1D1B" />
-      <rect x="168" y="420" width="176" height="22" fill="#1E1D1B" />
+    <svg width={size * 1.3} height={size * 1.3} viewBox="96 70 288 360" aria-hidden="true">
+      <rect x="104" y="250" width="92" height="170" rx="14" fill="#8C95A6" />
+      <rect x="164" y="206" width="92" height="214" rx="14" fill="#D9CDB4" />
+      <rect x="224" y="150" width="92" height="270" rx="14" fill="#6F705A" />
+      <rect x="284" y="226" width="92" height="194" rx="14" fill="#7A4E2B" />
+      <circle cx="270" cy="104" r="26" fill="#D9A441" />
     </svg>
   );
 }

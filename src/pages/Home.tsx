@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { allLabels, labelStyle, parseYmd, progress, projectLabel, sameLabel, uid, useStore, ymd, type Project } from '../store';
+import { allLabels, folderStyle, labelStyle, parseYmd, progress, projectLabel, sameLabel, uid, useStore, ymd, type Project } from '../store';
 import { Modal, NewProjectModal, Ring, timeAgo } from '../ui';
 import { useAuth } from '../auth';
 
@@ -71,7 +71,7 @@ export default function Home() {
           <details className="more" style={{ marginTop: 16 }}>
             <summary className="mono">Finished · {finished.length}</summary>
             <div className="row" style={{ marginTop: 10 }}>
-              {finished.map(p => <Link key={p.id} to={`/p/${p.id}`} className="chip" style={{ background: labelStyle(projectLabel(p)).bg, color: labelStyle(projectLabel(p)).fg }}>{p.name}</Link>)}
+              {finished.map(p => <Link key={p.id} to={`/p/${p.id}`} className="chip" style={{ background: folderStyle(p).bg, color: folderStyle(p).fg }}>{p.name}</Link>)}
             </div>
           </details>
         )}
@@ -127,7 +127,7 @@ function greeting() {
 }
 
 function ShelfFolder({ p, i, z }: { p: Project; i: number; z: number }) {
-  const label = projectLabel(p); const st = labelStyle(label);
+  const label = projectLabel(p); const st = folderStyle(p);
   return (
     <Link className="df" to={`/p/${p.id}`} style={{ background: st.bg, color: st.fg, zIndex: z }} aria-label={`${p.name}, ${label}, ${progress(p)} percent done`}>
       <span className="dtn">{String(i + 1).padStart(2, '0')}</span>

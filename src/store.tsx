@@ -30,6 +30,8 @@ export interface Doc { id: string; title: string; html: string; updated: number 
 export interface Project {
   id: string; name: string; kind: 'learning' | 'creative'; category: string; color: string;
   description: string; finished: boolean; created: number; collaborators: string[];
+  /** Folder colour chosen by hand. Missing means the colour follows the label. */
+  tint?: string;
   /** Chat channels for this project's group. Missing means just "general". */
   channels?: string[];
   units: Unit[]; events: CalEvent[]; files: FileMeta[]; messages: Message[];
@@ -65,6 +67,16 @@ export function labelStyle(name: string) {
   let h = 0; for (const c of name.trim().toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return LABEL_EXTRA[h % LABEL_EXTRA.length];
 }
+/** Colours offered for a folder, matching the shelf. */
+export const TINTS = ['#6F705A', '#D9CDB4', '#8C95A6', '#7A4E2B', '#C9694E', '#D9A441', '#93A174', '#E2A99B'];
+/** Folder colours: the hand-picked tint if there is one, otherwise the label's. */
+export function folderStyle(p: Project) {
+  if (!p.tint) return labelStyle(projectLabel(p));
+  const n = parseInt(p.tint.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return { bg: p.tint, fg: lum > 0.55 ? '#1E1D1B' : '#F1EBDC' };
+}
+
 /** Every label in use, presets first. */
 export function allLabels(projects: Project[]) {
   const out: string[] = [];

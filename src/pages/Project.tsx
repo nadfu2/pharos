@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { parseYmd, progress, unitWord, useProject, useStore, ymd, FOLDER_COLORS, labelStyle, projectLabel } from '../store';
+import { parseYmd, progress, unitWord, useProject, useStore, ymd, TINTS, folderStyle, projectLabel } from '../store';
 import { Modal, Ring, StatusPill, timeAgo } from '../ui';
 
 export default function ProjectLayout() {
   const { pid } = useParams();
-  const { project: p } = useProject(pid);
+  const { project: p, updateProject } = useProject(pid);
   if (!p) return <div className="empty">This folder doesn't exist any more. <Link to="/" style={{ textDecoration: 'underline' }}>Back home</Link></div>;
   const tabs: [string, string][] = [
     ['', 'Overview'], ['modules', p.kind === 'learning' ? 'Modules' : 'Stages'], ['planner', 'Planner'], ['files', 'Files'],
     ['mini', 'Mini projects'], ['reflections', 'Reflections'], ['code', 'Code'], ['doc', 'Docs'],
   ];
-  const label = projectLabel(p); const st = labelStyle(label);
+  const label = projectLabel(p); const st = folderStyle(p);
   return (
     <section className="sheet" style={{ background: st.bg, color: st.fg }}>
       <span className="sheet-tl" style={{ background: st.bg }}>{label}</span>
@@ -24,6 +24,9 @@ export default function ProjectLayout() {
           <div className="row" style={{ gap: 12 }}>
             <Ring pct={progress(p)} size={56} fg={st.fg} />
             <span className="an" style={{ fontSize: 40 }}>{progress(p)}%</span>
+            <span className="row" style={{ gap: 5 }} role="radiogroup" aria-label="Folder colour">
+              {TINTS.map(c => <button key={c} role="radio" aria-checked={(p.tint ?? st.bg) === c} aria-label={`Colour ${c}`} title="Folder colour" onClick={() => updateProject(x => { x.tint = c; })} style={{ width: 22, height: 22, borderRadius: '50%', background: c, border: (p.tint ?? st.bg) === c ? `3px solid ${st.fg}` : `1.5px solid ${st.fg}`, cursor: 'pointer', padding: 0 }} />)}
+            </span>
             <Link to={`/groups?g=${p.id}`} className="ghost" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, borderColor: st.fg }}>Group chat</Link>
           </div>
         </div>
@@ -119,7 +122,7 @@ export function Overview() {
       </div>
 
       <div className="row" style={{ borderTop: '1px solid #CFC6B5', paddingTop: 16 }}>
-        <button className="ob" onClick={() => setSettings(true)}>Folder settings</button>
+        <button className="ob" onClick={() => setSettings(true)}>Project settings</button>
         <button className="ob" onClick={() => updateProject((x, st) => { x.finished = !x.finished; log(st, x.finished ? `Finished ${x.name}` : `Reopened ${x.name}`, x.id); })}>
           {p.finished ? 'Reopen project' : 'Mark project finished'}
         </button>
@@ -136,14 +139,17 @@ function SettingsModal({ onClose, onDeleted }: { onClose: () => void; onDeleted:
   const [confirm, setConfirm] = useState(false);
   if (!p) return null;
   return (
-    <Modal title="Folder settings" onClose={onClose}>
+    <Modal title="Project settings" onClose={onClose}>
       <label className="lbl"><span>Name</span><input className="field" value={p.name} onChange={e => updateProject(x => { x.name = e.target.value; })} /></label>
       <label className="lbl"><span>Label</span><input className="field" value={p.category} onChange={e => updateProject(x => { x.category = e.target.value; })} /></label>
       <div className="col" style={{ gap: 6 }}>
-        <span className="mono" style={{ fontSize: 12 }}>Colour</span>
-        <div className="row">{FOLDER_COLORS.map(c => <button key={c} aria-label={`Colour ${c}`} onClick={() => updateProject(x => { x.color = c; })} style={{ width: 34, height: 34, borderRadius: 6, background: c, border: p.color === c ? '3px solid #2A2520' : '1.5px solid #2A2520', cursor: 'pointer' }} />)}</div>
+        <span className="mono" style={{ fontSize: 12 }}>Folder colour</span>
+        <div className="row" role="radiogroup" aria-label="Folder colour">
+          <button role="radio" aria-checked={!p.tint} className="ob" style={{ minHeight: 34 }} onClick={() => updateProject(x => { delete x.tint; })}>{!p.tint ? '✓ ' : ''}Match label</button>
+          {TINTS.map(c => <button key={c} role="radio" aria-checked={p.tint === c} aria-label={`Colour ${c}`} onClick={() => updateProject(x => { x.tint = c; })} style={{ width: 34, height: 34, borderRadius: 6, background: c, border: p.tint === c ? '3px solid #2A2520' : '1.5px solid #2A2520', cursor: 'pointer' }} />)}
+        </div>
       </div>
-      {!confirm ? <button className="ob" style={{ alignSelf: 'flex-start', color: '#A9533C' }} onClick={() => setConfirm(true)}>Delete folder</button> : (
+      {!confirm ? <button className="ob" style={{ alignSelf: 'flex-start', color: '#A9533C' }} onClick={() => setConfirm(true)}>Delete project</button> : (
         <div className="card col">
           <strong>Delete “{p.name}” and everything in it?</strong>
           <span className="muted" style={{ fontSize: 14 }}>This can't be undone.</span>

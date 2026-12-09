@@ -38,6 +38,21 @@ export default function ProjectLayout() {
         {tabs.map(([to, label]) => (
           <NavLink key={to} to={to} end={to === ''} className={({ isActive }) => `rtab ${isActive ? 'on' : ''}`}>{label}</NavLink>
         ))}
+        <details className="pop addtab">
+          <summary className="rtab-add" aria-label="Add or remove tabs" title="Add or remove tabs">+</summary>
+          <div className="pop-body addtab-body" style={{ color: '#1E1D1B' }}>
+            <span className="mono" style={{ fontSize: 11 }}>Tabs for this project</span>
+            {TAB_DEFS.map(t => {
+              const on = tabsOf(p).includes(t.id);
+              return (
+                <button key={t.id} className="addtab-row" aria-pressed={on} onClick={() => updateProject(x => { const cur = tabsOf(x); x.tabs = on ? cur.filter(i => i !== t.id) : [...cur, t.id]; })}>
+                  <span className={`sq ${on ? 'done' : 'todo'}`} aria-hidden="true" />
+                  <span className="grow"><strong style={{ display: 'block', fontSize: 14 }}>{t.label(p)}</strong><span className="muted" style={{ fontSize: 12 }}>{t.note}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        </details>
       </nav>
     </section>
   );

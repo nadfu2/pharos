@@ -266,3 +266,13 @@ table.tbl input:focus { outline: 2px solid var(--slate); background: #fff; }
 @media (max-width: 900px) { .lanes { grid-template-columns: 1fr; } }
 .tile svg { flex: none; }
 .blocks.many { gap: 6px; } .blocks.many .blk { width: 44px; } .blocks.many .bk { height: 40px; padding: 4px 6px; font-size: 16px; }
+
+.sheet-rt .addtab { position: relative; align-self: flex-start; }
+.rtab-add { list-style: none; cursor: pointer; width: 44px; height: 44px; border-radius: 0 12px 12px 0; border: 2px dashed currentColor; border-left: 0; display: flex; align-items: center; justify-content: center; font: 400 24px Inter, sans-serif; opacity: .8; }
+.rtab-add::-webkit-details-marker { display: none; }
+.rtab-add:hover { opacity: 1; }
+.addtab-body { right: 56px; left: auto; top: auto; bottom: 0; width: 280px; display: flex; flex-direction: column; gap: 2px; background: #FBF7EF; padding: 12px; border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.3); }
+.addtab-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 8px; border: 0; background: none; cursor: pointer; text-align: left; border-radius: 6px; }
+.addtab-row:hover { background: rgba(42,37,32,.07); }
+@media (max-width: 900px) { .addtab-body { right: auto; left: 0; top: 48px; } }
+@media (min-width: 901px) { .sheet { min-height: 720px; } }

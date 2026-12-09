@@ -242,7 +242,7 @@ table.tbl input:focus { outline: 2px solid var(--slate); background: #fff; }
 
 /* sidebar list */
 .srail { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; max-height: calc(100vh - 40px); overflow-y: auto; padding-right: 6px; border-right: 1.5px solid var(--line); }
-.sitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-left: 5px solid transparent; background: none; cursor: pointer; text-align: left; border-radius: 0 8px 8px 0; }
+.sitem { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-left: 5px solid transparent; background: none; cursor: pointer; text-align: left; border-radius: 0 8px 8px 0; }
 .sitem:hover { background: rgba(42,37,32,.05); }
 .sitem.on { background: #fff; border-left-color: var(--ink); }
 .sq { flex: none; width: 16px; height: 16px; border: 2px solid var(--ink); border-radius: 3px; display: inline-block; }

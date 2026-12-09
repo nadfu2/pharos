@@ -53,8 +53,8 @@ export default function Modules() {
               <button key={x.id} className={`sitem ${k === i ? 'on' : ''}`} onClick={() => setSel(k)} aria-current={k === i ? 'true' : undefined}>
                 <i className={`sq ${x.status}`} aria-label={x.status} />
                 <span className="grow" style={{ minWidth: 0 }}>
-                  <span className="clamp" style={{ textDecoration: x.status === 'done' ? 'line-through' : 'none', opacity: x.status === 'done' ? .6 : 1 }}>{x.title}</span>
-                  {x.due && <span className="mono muted" style={{ fontSize: 11 }}>{parseYmd(x.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
+                  <span className="clamp" style={{ display: '-webkit-box', textDecoration: x.status === 'done' ? 'line-through' : 'none', opacity: x.status === 'done' ? .6 : 1 }}>{x.title}</span>
+                  {x.due && <span className="mono muted" style={{ display: 'block', fontSize: 11 }}>{parseYmd(x.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
                 </span>
                 <span className="mono muted" style={{ fontSize: 11 }}>{String(k + 1).padStart(2, '0')}</span>
               </button>

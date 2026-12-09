@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { uid, unitWord, useProject, type Block, type Project } from '../store';
+import { parseYmd, uid, unitWord, useProject, type Block, type Project } from '../store';
 import { StatusPill } from '../ui';
 import SyllabusImport from './SyllabusImport';
 
@@ -32,11 +32,13 @@ export default function Modules() {
   return (
     <div className="col" style={{ gap: 20 }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div className="row">
-          <span className="mono">Structure</span>
-          <button className={`ob ${p.kind === 'learning' ? 'on' : ''}`} onClick={() => updateProject(x => { x.kind = 'learning'; })}>Learning · modules</button>
-          <button className={`ob ${p.kind === 'creative' ? 'on' : ''}`} onClick={() => updateProject(x => { x.kind = 'creative'; })}>Creative · stages</button>
-        </div>
+        <details className="pop">
+          <summary className="ghost" style={{ display: 'inline-flex', alignItems: 'center', listStyle: 'none' }}>Called: {word}s ▾</summary>
+          <span className="row pop-body" style={{ left: 0, right: 'auto', background: '#FBF7EF', padding: 10, borderRadius: 8, boxShadow: '0 6px 20px rgba(0,0,0,.25)' }}>
+            <button className={`ob ${p.kind === 'learning' ? 'on' : ''}`} onClick={() => updateProject(x => { x.kind = 'learning'; })}>Modules</button>
+            <button className={`ob ${p.kind === 'creative' ? 'on' : ''}`} onClick={() => updateProject(x => { x.kind = 'creative'; })}>Stages</button>
+          </span>
+        </details>
         <div className="row">
           <button className="ob" onClick={() => setImp(true)}>Import syllabus</button>
           <button className="btn" onClick={addUnit}>+ {word}</button>
@@ -46,15 +48,18 @@ export default function Modules() {
 
       {!u ? <div className="empty">No {word.toLowerCase()}s yet. Add one, or <button className="ghost" onClick={() => setImp(true)}>import a syllabus</button> and I’ll split it up for you.</div> : (
         <div className="side">
-          <div className="col" style={{ gap: 4 }}>
+          <nav className="srail" aria-label={`${word}s`}>
             {p.units.map((x, k) => (
-              <button key={x.id} className={`list-item ${k === i ? 'on' : ''}`} onClick={() => setSel(k)}>
-                <span className="num" style={{ color: BAND_COLORS[k % 5] }}>{String(k + 1).padStart(2, '0')}</span>
-                <span className="grow" style={{ textDecoration: x.status === 'done' ? 'line-through' : 'none' }}>{x.title}</span>
-                {x.status !== 'todo' && <span className="dot" style={{ background: x.status === 'done' ? '#2A2520' : '#C9694E' }} />}
+              <button key={x.id} className={`sitem ${k === i ? 'on' : ''}`} onClick={() => setSel(k)} aria-current={k === i ? 'true' : undefined}>
+                <i className={`sq ${x.status}`} aria-label={x.status} />
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <span className="clamp" style={{ textDecoration: x.status === 'done' ? 'line-through' : 'none', opacity: x.status === 'done' ? .6 : 1 }}>{x.title}</span>
+                  {x.due && <span className="mono muted" style={{ fontSize: 11 }}>{parseYmd(x.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
+                </span>
+                <span className="mono muted" style={{ fontSize: 11 }}>{String(k + 1).padStart(2, '0')}</span>
               </button>
             ))}
-          </div>
+          </nav>
 
           <div className="col" style={{ gap: 16 }}>
             <div className="row" style={{ flexWrap: 'nowrap' }}>

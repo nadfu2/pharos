@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { parseYmd, progress, unitWord, useProject, useStore, ymd, TINTS, folderStyle, projectLabel } from '../store';
-import { Modal, Ring, StatusPill, timeAgo } from '../ui';
+import { Modal, Ring, StatusPill } from '../ui';
+import { Gauge, Heatmap, MilestoneTrack, WeekBars, useActivityDays } from '../viz';
 
 export default function ProjectLayout() {
   const { pid } = useParams();
@@ -61,59 +62,81 @@ export function Overview() {
   const done = p.units.filter(u => u.status === 'done').length;
   const days = (d: string) => Math.round((parseYmd(d).getTime() - parseYmd(today).getTime()) / 86400000);
   const short = (d: string) => parseYmd(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const dueIn = next?.due ? days(next.due) : null;
-  const st = folderStyle(p);
+  const nextDue = p.units.filter(u => u.due && u.status !== 'done').sort((a, b) => a.due!.localeCompare(b.due!))[0];
+  const act = useActivityDays(p, state);
+  const byPerson = new Map<string, number>();
+  p.messages.forEach(m => byPerson.set(m.author, (byPerson.get(m.author) ?? 0) + 1));
+  const people = [state.profile.name || 'Me', ...p.collaborators];
+  const topMsgs = Math.max(1, ...people.map(n => byPerson.get(n) ?? 0));
+  const colorOf = (n: string) => state.friends.find(f => f.name === n)?.color || (n === (state.profile.name || 'Me') ? '#D9CDB4' : '#93A174');
   return (
-    <div className="col" style={{ gap: 24 }}>
-      <div className="tiles">
-        <div className="tile">
-          <Ring pct={progress(p)} size={92} fg="#1E1D1B" />
-          <div className="col" style={{ gap: 2 }}>
-            <span className="an" style={{ fontSize: 40, lineHeight: 1 }}>{done}/{p.units.length}</span>
-            <span className="mono muted">{word}s done</span>
-          </div>
-        </div>
-        <div className="tile">
-          <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
-            <span className="mono muted">Up next</span>
+    <div className="col" style={{ gap: 20 }}>
+      <div className="bento">
+        <div className="tile b-ink">
+          <Ring pct={progress(p)} size={130} fg="#D9A441" />
+          <div className="col" style={{ gap: 10, minWidth: 0 }}>
+            <span className="mono" style={{ opacity: .7 }}>Next up</span>
             {next ? <>
-              <span className="an clamp" style={{ fontSize: 24, lineHeight: 1.05 }}>{next.title}</span>
-              <Link to="modules" className="mono" style={{ textDecoration: 'underline' }}>Open {word.toLowerCase()} →</Link>
-            </> : <span className="muted">{p.units.length ? 'All done.' : `No ${word.toLowerCase()}s yet.`}</span>}
-          </div>
-          {dueIn !== null && <div className="col" style={{ alignItems: 'center', gap: 0 }}>
-            <span className="an" style={{ fontSize: 44, lineHeight: 1, color: dueIn < 0 ? '#A9533C' : undefined }}>{Math.abs(dueIn)}</span>
-            <span className="mono muted" style={{ fontSize: 11 }}>{dueIn < 0 ? 'days late' : dueIn === 0 ? 'today' : 'days left'}</span>
-          </div>}
-        </div>
-        <div className="tile">
-          <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
-            <span className="mono muted">Coming up</span>
-            {upcoming.length === 0 && <span className="muted">Nothing scheduled.</span>}
-            {upcoming.slice(0, 3).map(e => (
-              <span key={e.id} className="row" style={{ flexWrap: 'nowrap', gap: 8, fontSize: 14 }}>
-                <span className="mono" style={{ flex: 'none' }}>{short(e.date)}</span><span className="clamp1">{e.title.replace(/ due$/, '')}</span>
+              <span className="an clamp" style={{ fontSize: 28, lineHeight: 1.05 }}>{next.title}</span>
+              <span className="row" style={{ gap: 8 }}>
+                <button className="btn" style={{ background: '#F1EBDC', color: '#1E1D1B', minHeight: 40 }} onClick={() => updateProject((x, s) => { const u = x.units.find(y => y.id === next.id); if (u) { u.status = 'done'; log(s, `${u.title} marked done`, x.id); } })}>Mark done</button>
+                <Link to="modules" className="mono" style={{ textDecoration: 'underline' }}>Open →</Link>
               </span>
-            ))}
+            </> : <span style={{ opacity: .8 }}>{p.units.length ? `All ${word.toLowerCase()}s done.` : `No ${word.toLowerCase()}s yet.`}</span>}
           </div>
+        </div>
+        <div className="tile b-olive" style={{ alignItems: 'center', justifyContent: 'space-between', flexDirection: 'column' }}>
+          <span className="mono" style={{ alignSelf: 'flex-start' }}>Days to next due date</span>
+          {nextDue ? <Gauge days={days(nextDue.due!)} /> : <span className="an" style={{ fontSize: 40 }}>None</span>}
+          <span className="mono" style={{ opacity: .85 }}>{nextDue ? `${nextDue.title} · ${short(nextDue.due!)}` : 'Add a due date to a module'}</span>
+        </div>
+        <div className="tile b-slate" style={{ flexDirection: 'column', justifyContent: 'space-between', alignItems: 'stretch', gap: 14 }}>
+          <span className="mono">Team · messages</span>
+          {people.slice(0, 4).map(n => (
+            <div key={n} className="row" style={{ flexWrap: 'nowrap', gap: 12 }}>
+              <span className="av" style={{ background: colorOf(n), width: 34, height: 34, fontSize: 16 }}>{n[0]}</span>
+              <span className="grow"><span className="bar" style={{ display: 'block', background: 'rgba(30,29,27,.18)' }}><span style={{ width: `${((byPerson.get(n) ?? 0) / topMsgs) * 100}%` }} /></span></span>
+              <span className="mono" style={{ fontSize: 12 }}>{byPerson.get(n) ?? 0}</span>
+            </div>
+          ))}
+          {people.length > 4 && <span className="mono">+{people.length - 4} more</span>}
         </div>
       </div>
 
-      <div className="col" style={{ gap: 8 }}>
+      <div className="tile b-sand" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 14 }}>
         <span className="row" style={{ justifyContent: 'space-between' }}>
-          <span className="mono">{word}s</span>
-          <Link to="modules" className="mono muted" style={{ textDecoration: 'underline' }}>See all</Link>
+          <span className="mono">{word}s · {done}/{p.units.length} done</span>
+          <Link to="modules" className="mono" style={{ textDecoration: 'underline' }}>See all</Link>
         </span>
         {p.units.length === 0 ? <span className="muted">No {word.toLowerCase()}s yet.</span> : (
-          <div className="track" role="list">
+          <div className="blocks" role="list">
             {p.units.map((u, i) => (
-              <button key={u.id} role="listitem" className={`step ${u.status} ${u === next ? 'now' : ''}`} title={`${i + 1}. ${u.title}: ${u.status === 'todo' ? 'to do' : u.status === 'doing' ? 'in progress' : 'done'}. Click to change.`}
-                aria-label={`${u.title}, ${u.status}`} style={{ ['--c' as string]: st.bg }}
-                onClick={() => updateProject((x, s) => { const n = ({ todo: 'doing', doing: 'done', done: 'todo' } as const)[x.units[i].status]; x.units[i].status = n; if (n === 'done') log(s, `${u.title} marked done`, x.id); })}>{i + 1}</button>
+              <div key={u.id} role="listitem" className="blk">
+                <button className={`bk ${u.status}`} title={`${u.title}. Click to change status.`} aria-label={`${u.title}, ${u.status}`}
+                  onClick={() => updateProject((x, s) => { const n = ({ todo: 'doing', doing: 'done', done: 'todo' } as const)[x.units[i].status]; x.units[i].status = n; if (n === 'done') log(s, `${u.title} marked done`, x.id); })}>
+                  {u.status === 'done' ? '✓' : u.status === 'doing' ? '…' : ''}
+                </button>
+                <span className="mono" style={{ fontSize: 11 }}>{i + 1}{u.due ? ` · ${short(u.due)}` : ''}</span>
+              </div>
             ))}
           </div>
         )}
-        <span className="muted" style={{ fontSize: 13 }}>Click a square to change its status: empty, half, filled.</span>
+      </div>
+
+      <div className="tile b-ink" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+        <span className="mono" style={{ opacity: .75 }}>Milestones</span>
+        <MilestoneTrack p={p} />
+      </div>
+
+      <div className="bento2">
+        <div className="tile b-sand" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 14 }}>
+          <span className="row" style={{ justifyContent: 'space-between' }}><span className="mono">Activity · 14 weeks</span><span className="mono" style={{ opacity: .7 }}>{act.streak} day streak</span></span>
+          <Heatmap counts={act.counts} today={act.today} />
+        </div>
+        <div className="tile b-brown" style={{ flexDirection: 'column', alignItems: 'stretch', justifyContent: 'space-between', gap: 14 }}>
+          <span className="mono" style={{ opacity: .8 }}>This week</span>
+          <WeekBars counts={act.counts} today={act.today} />
+        </div>
       </div>
 
       <details className="more">

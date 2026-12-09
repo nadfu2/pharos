@@ -276,3 +276,11 @@ table.tbl input:focus { outline: 2px solid var(--slate); background: #fff; }
 .addtab-row:hover { background: rgba(42,37,32,.07); }
 @media (max-width: 900px) { .addtab-body { right: auto; left: 0; top: 48px; } }
 @media (min-width: 901px) { .sheet { min-height: 720px; } }
+
+.chrow { display: flex; align-items: center; }
+.chrow .cch { flex: 1; min-width: 0; }
+.chrow.sub { padding-left: 16px; }
+.chx { opacity: 0; border: 0; background: none; color: #F1EBDC; cursor: pointer; width: 28px; height: 40px; font-size: 18px; flex: none; }
+.chrow:hover .chx, .chrow:focus-within .chx { opacity: .8; }
+.chx:hover { opacity: 1; }
+.ccomp { flex-wrap: nowrap; }

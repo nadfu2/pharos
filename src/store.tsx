@@ -18,7 +18,8 @@ export interface Block {
 export interface Unit { id: string; title: string; status: Status; start?: string; due?: string; blocks: Block[] }
 export interface CalEvent { id: string; date: string; time?: string; title: string; color?: string }
 export interface FileMeta { id: string; name: string; size: number; type: string; added: number; folder: string }
-export interface Message { id: string; author: string; text: string; at: number; channel?: string }
+export interface Attachment { id: string; name: string; size: number; type: string }
+export interface Message { id: string; author: string; text: string; at: number; channel?: string; files?: Attachment[] }
 export interface Reflection { id: string; date: string; title: string; text: string; mood: string; unitId?: string }
 export interface CheckItem { id: string; text: string; done: boolean }
 export interface Mini {

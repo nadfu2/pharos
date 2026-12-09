@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { FOLDER_COLORS, newProject, useStore, type Status } from './store';
+import { allLabels, labelStyle, newProject, useStore, type Status } from './store';
 import { useAuth } from './auth';
 
 export function LogoMark({ size = 22 }: { size?: number }) {
@@ -41,9 +41,10 @@ export function TopBar() {
         {now.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' })} · {syncText}
       </span>
       <nav aria-label="Main" className="row" style={{ gap: 0 }}>
-        <NavLink to="/" end className="nv">Home</NavLink>
+        <NavLink to="/" end className="nv">Shelf</NavLink>
+        <NavLink to="/groups" className="nv">My groups</NavLink>
         <NavLink to="/friends" className="nv">Friends</NavLink>
-        <button className="nv" onClick={() => setOpen(true)}>+ New folder</button>
+        <button className="nv" onClick={() => setOpen(true)}>+ New project</button>
         <button className="nv" onClick={() => logout()}>Log out</button>
       </nav>
       {open && <NewProjectModal onClose={() => setOpen(false)} />}
@@ -70,48 +71,62 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+export function Ring({ pct, size = 44, fg = '#1E1D1B' }: { pct: number; size?: number; fg?: string }) {
+  const sw = 6, r = (size - sw) / 2 - 1, c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${pct} percent done`}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={fg} strokeOpacity=".3" strokeWidth={sw} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={fg} strokeWidth={sw} strokeDasharray={`${(c * pct) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    </svg>
+  );
+}
+
 export function NewProjectModal({ onClose }: { onClose: () => void }) {
-  const { update, log } = useStore();
+  const { state, update, log } = useStore();
   const nav = useNavigate();
+  const labels = allLabels(state.projects);
   const [name, setName] = useState('');
+  const [label, setLabel] = useState('Learning');
+  const [own, setOwn] = useState('');
   const [kind, setKind] = useState<'learning' | 'creative'>('learning');
-  const [category, setCategory] = useState('Course');
-  const [color, setColor] = useState(FOLDER_COLORS[0]);
   const [count, setCount] = useState(4);
+  const chosen = (own.trim() || label).trim();
   const create = () => {
     if (!name.trim()) return;
-    const p = newProject(name.trim(), kind, category.trim() || 'Project', color, Math.max(0, Math.min(30, count)));
+    const p = newProject(name.trim(), kind, chosen, labelStyle(chosen).bg, Math.max(0, Math.min(30, count)));
     update(s => { s.projects.push(p); log(s, `Created ${p.name}`, p.id); });
     onClose();
     nav(`/p/${p.id}`);
   };
   return (
-    <Modal title="New folder" onClose={onClose}>
-      <label className="lbl"><span>Name</span><input className="field" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && create()} placeholder="e.g. Python for Engineers" /></label>
-      <div className="lbl" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span className="mono" style={{ fontSize: 12 }}>Type</span>
-        <div className="row">
-          <button className={`ob ${kind === 'learning' ? 'on' : ''}`} onClick={() => setKind('learning')}>Learning · modules</button>
-          <button className={`ob ${kind === 'creative' ? 'on' : ''}`} onClick={() => setKind('creative')}>Creative · stages</button>
-        </div>
-      </div>
-      <div className="row">
-        <label className="lbl grow"><span>Label</span><input className="field" value={category} onChange={e => setCategory(e.target.value)} /></label>
-        <label className="lbl" style={{ width: 150 }}><span>{kind === 'learning' ? 'Modules' : 'Stages'}</span><input className="field" type="number" min={0} max={30} value={count} onChange={e => setCount(Number(e.target.value))} /></label>
-      </div>
+    <Modal title="New project" onClose={onClose}>
+      <label className="lbl"><span>1 · What is it called?</span><input className="field" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && create()} placeholder="e.g. Python for Engineers" /></label>
       <div className="col" style={{ gap: 6 }}>
-        <span className="mono" style={{ fontSize: 12 }}>Colour</span>
-        <div className="row">
-          {FOLDER_COLORS.map(c => (
-            <button key={c} aria-label={`Colour ${c}`} onClick={() => setColor(c)}
-              style={{ width: 34, height: 34, borderRadius: 6, background: c, border: color === c ? '3px solid #2A2520' : '1.5px solid #2A2520', cursor: 'pointer' }} />
-          ))}
+        <span className="mono" style={{ fontSize: 12 }}>2 · Label</span>
+        <div className="row" role="radiogroup" aria-label="Label">
+          {labels.map(l => {
+            const st = labelStyle(l); const on = !own.trim() && sameName(l, label);
+            return <button key={l} role="radio" aria-checked={on} className="lblpick" onClick={() => { setLabel(l); setOwn(''); setKind(sameName(l, 'Learning') ? 'learning' : 'creative'); }}
+              style={{ background: st.bg, color: st.fg, outline: on ? '3px solid #1E1D1B' : 'none', outlineOffset: 2 }}>{l}</button>;
+          })}
         </div>
+        <input className="field" value={own} maxLength={24} onChange={e => setOwn(e.target.value)} placeholder="Or type your own label" />
       </div>
-      <button className="btn" disabled={!name.trim()} onClick={create}>Create folder</button>
+      <details className="more">
+        <summary className="mono">Customise (modules, stages)</summary>
+        <div className="col" style={{ marginTop: 10 }}>
+          <div className="row">
+            <button className={`ob ${kind === 'learning' ? 'on' : ''}`} onClick={() => setKind('learning')}>Modules</button>
+            <button className={`ob ${kind === 'creative' ? 'on' : ''}`} onClick={() => setKind('creative')}>Stages</button>
+          </div>
+          <label className="lbl" style={{ width: 150 }}><span>How many</span><input className="field" type="number" min={0} max={30} value={count} onChange={e => setCount(Number(e.target.value))} /></label>
+        </div>
+      </details>
+      <button className="btn" disabled={!name.trim()} onClick={create}>Create project</button>
     </Modal>
   );
 }
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const STATUS_LABEL: Record<Status, string> = { todo: 'To do', doing: 'In progress', done: 'Done' };
 const STATUS_COLOR: Record<Status, string> = { todo: '#5C564C', doing: '#C9694E', done: '#6E7D50' };

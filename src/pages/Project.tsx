@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { parseYmd, progress, unitWord, useProject, useStore, ymd, FOLDER_COLORS } from '../store';
-import { Modal, StatusPill, timeAgo } from '../ui';
+import { parseYmd, progress, unitWord, useProject, useStore, ymd, FOLDER_COLORS, labelStyle, projectLabel } from '../store';
+import { Modal, Ring, StatusPill, timeAgo } from '../ui';
 
 export default function ProjectLayout() {
   const { pid } = useParams();
@@ -9,31 +9,31 @@ export default function ProjectLayout() {
   if (!p) return <div className="empty">This folder doesn't exist any more. <Link to="/" style={{ textDecoration: 'underline' }}>Back home</Link></div>;
   const tabs: [string, string][] = [
     ['', 'Overview'], ['modules', p.kind === 'learning' ? 'Modules' : 'Stages'], ['planner', 'Planner'], ['files', 'Files'],
-    ['mini', 'Mini projects'], ['discussion', 'Discussion'], ['reflections', 'Reflections'], ['code', 'Code'], ['doc', 'Docs'],
+    ['mini', 'Mini projects'], ['reflections', 'Reflections'], ['code', 'Code'], ['doc', 'Docs'],
   ];
-  const tints = ['#FBF7EF', '#EFE2C6', '#EED6CC', '#DFE2D0', '#DCE3EE'];
+  const label = projectLabel(p); const st = labelStyle(label);
   return (
-    <section className="col" style={{ gap: 0 }}>
-      <div className="phead" style={{ marginBottom: 14 }}>
-        <div className="col" style={{ gap: 4 }}>
-          <Link to="/" className="mono muted">← Shelf</Link>
-          <div className="row" style={{ gap: 14 }}>
-            <span style={{ width: 18, height: 40, background: p.color, border: '1.5px solid #2A2520', borderRadius: 3 }} />
-            <h1 className="an" style={{ fontSize: 44, lineHeight: 1 }}>{p.name}</h1>
-            {p.finished && <span className="pill">Finished</span>}
+    <section className="sheet" style={{ background: st.bg, color: st.fg }}>
+      <span className="sheet-tl" style={{ background: st.bg }}>{label}</span>
+      <div className="sheet-body">
+        <div className="phead" style={{ marginBottom: 18 }}>
+          <div className="col" style={{ gap: 6 }}>
+            <Link to="/" className="mono" style={{ opacity: .8 }}>← Shelf</Link>
+            <h1 className="an" style={{ fontSize: 56, lineHeight: .95 }}>{p.name}{p.finished && <span className="pill" style={{ marginLeft: 12, verticalAlign: 'middle' }}>Finished</span>}</h1>
+          </div>
+          <div className="row" style={{ gap: 12 }}>
+            <Ring pct={progress(p)} size={56} fg={st.fg} />
+            <span className="an" style={{ fontSize: 40 }}>{progress(p)}%</span>
+            <Link to={`/groups?g=${p.id}`} className="ghost" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, borderColor: st.fg }}>Group chat</Link>
           </div>
         </div>
-        <div className="col" style={{ gap: 6, width: 260 }}>
-          <span className="mono" style={{ display: 'flex', justifyContent: 'space-between' }}><span>{p.kind === 'learning' ? 'Learning' : 'Creative'}</span><span>{progress(p)}%</span></span>
-          <div className="bar"><span style={{ width: `${progress(p)}%` }} /></div>
-        </div>
+        <div className="ppanel"><Outlet /></div>
       </div>
-      <nav className="ptabs proj" aria-label="Project sections">
-        {tabs.map(([to, label], i) => (
-          <NavLink key={to} to={to} end={to === ''} className={({ isActive }) => `ptab ${isActive ? 'on' : ''}`} style={{ background: tints[i % tints.length] }}>{label}</NavLink>
+      <nav className="sheet-rt" aria-label="Project sections">
+        {tabs.map(([to, label]) => (
+          <NavLink key={to} to={to} end={to === ''} className={({ isActive }) => `rtab ${isActive ? 'on' : ''}`}>{label}</NavLink>
         ))}
       </nav>
-      <div className="ppanel"><Outlet /></div>
     </section>
   );
 }
@@ -105,7 +105,7 @@ export function Overview() {
             ))}
           </div>
           <div className="col">
-            <span className="mono">Latest in discussion</span>
+            <span className="mono">Latest in group chat</span>
             {p.messages.slice(-2).map(m => <div key={m.id}><strong>{m.author}</strong> <span className="muted" style={{ fontSize: 13 }}>{timeAgo(m.at)}</span><div>{m.text}</div></div>)}
             {p.messages.length === 0 && <span className="muted">No messages yet.</span>}
           </div>

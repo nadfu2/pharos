@@ -18,7 +18,7 @@ export interface Block {
 export interface Unit { id: string; title: string; status: Status; start?: string; due?: string; blocks: Block[] }
 export interface CalEvent { id: string; date: string; time?: string; title: string; color?: string }
 export interface FileMeta { id: string; name: string; size: number; type: string; added: number; folder: string }
-export interface Message { id: string; author: string; text: string; at: number }
+export interface Message { id: string; author: string; text: string; at: number; channel?: string }
 export interface Reflection { id: string; date: string; title: string; text: string; mood: string; unitId?: string }
 export interface CheckItem { id: string; text: string; done: boolean }
 export interface Mini {
@@ -30,6 +30,8 @@ export interface Doc { id: string; title: string; html: string; updated: number 
 export interface Project {
   id: string; name: string; kind: 'learning' | 'creative'; category: string; color: string;
   description: string; finished: boolean; created: number; collaborators: string[];
+  /** Chat channels for this project's group. Missing means just "general". */
+  channels?: string[];
   units: Unit[]; events: CalEvent[]; files: FileMeta[]; messages: Message[];
   reflections: Reflection[]; minis: Mini[]; snippets: Snippet[]; docs: Doc[];
 }
@@ -48,6 +50,28 @@ export const PALETTE = {
   ochre: '#DDAA4F', sage: '#93A174', blush: '#E2A99B', slateTint: '#DCE3EE',
 };
 export const FOLDER_COLORS = [PALETTE.slate, PALETTE.rust, PALETTE.ochre, PALETTE.blush, PALETTE.sage];
+
+/** A project's label (Learning, Creative, Company…) is stored in `category`. */
+export const LABEL_PRESETS: Record<string, { bg: string; fg: string }> = {
+  Learning: { bg: '#6F705A', fg: '#F1EBDC' }, Creative: { bg: '#D9CDB4', fg: '#1E1D1B' },
+  Company: { bg: '#8C95A6', fg: '#1E1D1B' }, Personal: { bg: '#7A4E2B', fg: '#F1EBDC' },
+};
+const LABEL_EXTRA = [{ bg: '#C9694E', fg: '#F1EBDC' }, { bg: '#D9A441', fg: '#1E1D1B' }, { bg: '#93A174', fg: '#1E1D1B' }, { bg: '#E2A99B', fg: '#1E1D1B' }];
+export const projectLabel = (p: Project) => p.category?.trim() || 'Unlabelled';
+export const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export function labelStyle(name: string) {
+  const k = Object.keys(LABEL_PRESETS).find(x => sameLabel(x, name));
+  if (k) return LABEL_PRESETS[k];
+  let h = 0; for (const c of name.trim().toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return LABEL_EXTRA[h % LABEL_EXTRA.length];
+}
+/** Every label in use, presets first. */
+export function allLabels(projects: Project[]) {
+  const out: string[] = [];
+  for (const n of [...Object.keys(LABEL_PRESETS), ...projects.map(projectLabel)]) if (!out.some(x => sameLabel(x, n))) out.push(n);
+  return out;
+}
+export const channelsOf = (p: Project) => (p.channels && p.channels.length ? p.channels : ['general']);
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 

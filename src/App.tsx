@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes, Link } from 'react-router-dom';
+import { Route, Routes, Link, Navigate, useParams } from 'react-router-dom';
 import { TopBar } from './ui';
 import { useAuth } from './auth';
 import { StoreProvider } from './store';
@@ -12,7 +12,7 @@ import Modules from './pages/Modules';
 import Planner from './pages/Planner';
 import Files from './pages/Files';
 import Minis from './pages/Minis';
-import Discussion from './pages/Discussion';
+import Groups from './pages/Groups';
 import Reflections from './pages/Reflections';
 import Code from './pages/Code';
 const DocPage = lazy(() => import('./pages/Doc'));
@@ -36,13 +36,14 @@ function Shell() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/friends" element={<Friends />} />
+        <Route path="/groups" element={<Groups />} />
         <Route path="/p/:pid" element={<ProjectLayout />}>
           <Route index element={<Overview />} />
           <Route path="modules" element={<Modules />} />
           <Route path="planner" element={<Planner />} />
           <Route path="files" element={<Files />} />
           <Route path="mini" element={<Minis />} />
-          <Route path="discussion" element={<Discussion />} />
+          <Route path="discussion" element={<ToGroup />} />
           <Route path="reflections" element={<Reflections />} />
           <Route path="code" element={<Code />} />
           <Route path="doc" element={<Suspense fallback={<span className="muted">Loading editor…</span>}><DocPage /></Suspense>} />
@@ -52,4 +53,9 @@ function Shell() {
       </Routes>
     </div>
   );
+}
+
+function ToGroup() {
+  const { pid } = useParams();
+  return <Navigate to={`/groups?g=${pid}`} replace />;
 }

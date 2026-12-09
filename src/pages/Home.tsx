@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { parseYmd, progress, uid, unitWord, useStore, ymd, type Project } from '../store';
-import { Lighthouse, Modal, NewProjectModal, timeAgo } from '../ui';
+import { allLabels, labelStyle, parseYmd, progress, projectLabel, sameLabel, uid, useStore, ymd, type Project } from '../store';
+import { Modal, NewProjectModal, Ring, timeAgo } from '../ui';
 import { useAuth } from '../auth';
 
+type Sort = 'recent' | 'progress' | 'due' | 'name' | 'label';
 type Tab = 'today' | 'week' | 'activity' | 'friends';
 
 export default function Home() {
@@ -14,6 +15,17 @@ export default function Home() {
   const unseen = state.activity.filter(a => a.at > state.seenActivity).length;
   const active = state.projects.filter(p => !p.finished);
   const finished = state.projects.filter(p => p.finished);
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState<Sort>('recent');
+  const labels = allLabels(state.projects);
+  const lastTouched = (p: Project) => Math.max(p.created, ...state.activity.filter(a => a.projectId === p.id).map(a => a.at));
+  const nextDue = (p: Project) => p.units.filter(u => u.due && u.status !== 'done').map(u => u.due!).sort()[0] ?? '9999';
+  const shown = active.filter(p => filter === 'all' || sameLabel(projectLabel(p), filter)).sort((a, b) =>
+    sort === 'progress' ? progress(b) - progress(a)
+    : sort === 'name' ? a.name.localeCompare(b.name)
+    : sort === 'label' ? projectLabel(a).localeCompare(projectLabel(b)) || a.name.localeCompare(b.name)
+    : sort === 'due' ? nextDue(a).localeCompare(nextDue(b))
+    : lastTouched(b) - lastTouched(a));
 
   const open = (t: Tab) => {
     setTab(t);
@@ -25,6 +37,49 @@ export default function Home() {
 
   return (
     <>
+      <section aria-label="Your projects">
+        <div className="row" style={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <div className="col" style={{ gap: 4 }}>
+            <span className="mono">{greeting()},</span>
+            <h1 className="an" style={{ fontSize: 56, lineHeight: 1 }}>{state.profile.name || 'You'}</h1>
+            <span className="muted">Each folder is a project. Filter by label or sort to find one.</span>
+          </div>
+          <span className="mono">{active.length} in progress · {finished.length} finished</span>
+        </div>
+        <div className="shelf-bar">
+          <div className="row" role="group" aria-label="Filter by label">
+            <button className={`chip ${filter === 'all' ? 'on' : ''}`} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><i style={{ background: '#1E1D1B' }} />All · {active.length}</button>
+            {labels.map(l => {
+              const n = active.filter(p => sameLabel(projectLabel(p), l)).length;
+              if (!n && !sameLabel(filter, l)) return null;
+              return <button key={l} className={`chip ${sameLabel(filter, l) ? 'on' : ''}`} aria-pressed={sameLabel(filter, l)} onClick={() => setFilter(l)}><i style={{ background: labelStyle(l).bg }} />{l} · {n}</button>;
+            })}
+          </div>
+          <div className="row">
+            <label className="row" style={{ gap: 6 }}><span className="mono">Sort</span>
+              <select className="field" style={{ width: 'auto', minHeight: 40 }} value={sort} onChange={e => setSort(e.target.value as Sort)}>
+                <option value="recent">Recent</option><option value="progress">Progress</option><option value="due">Next due</option><option value="name">Name</option><option value="label">Label</option>
+              </select>
+            </label>
+            <button className="btn" onClick={() => setNewOpen(true)}>+ New project</button>
+          </div>
+        </div>
+        {shown.length === 0
+          ? <div className="empty" style={{ marginTop: 20 }}>{active.length ? 'No projects with this label.' : 'Your shelf is empty. Start with a project.'}</div>
+          : <div className="dstack" aria-label="Projects">{shown.map((p, i) => <ShelfFolder key={p.id} p={p} i={i} z={shown.length - i} />)}</div>}
+        {finished.length > 0 && (
+          <details className="more" style={{ marginTop: 16 }}>
+            <summary className="mono">Finished · {finished.length}</summary>
+            <div className="row" style={{ marginTop: 10 }}>
+              {finished.map(p => <Link key={p.id} to={`/p/${p.id}`} className="chip" style={{ background: labelStyle(projectLabel(p)).bg, color: labelStyle(projectLabel(p)).fg }}>{p.name}</Link>)}
+            </div>
+          </details>
+        )}
+      </section>
+
+      <details className="more" style={{ marginTop: 10 }}>
+        <summary className="mono">Today, this week, activity</summary>
+        <div style={{ marginTop: 14 }}>
       <section aria-label="Overview">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <nav className="ptabs" aria-label="Home views">
@@ -56,34 +111,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-label="Projects" style={{ marginTop: 18 }}>
-        <div className="shelf-head">
-          <span className="mono" style={{ paddingBottom: 14 }}>{active.length} in progress · {finished.length} finished</span>
-          <h2 className="mono shelf-label">Projects</h2>
-          <div className="row" style={{ justifySelf: 'end', alignItems: 'flex-end', gap: 22 }}>
-            <span aria-hidden="true" style={{ display: 'flex', alignItems: 'flex-end', gap: 3 }}>
-              <span style={{ width: 18, height: 54, border: '2px solid #2A2520', borderBottom: 0, borderRadius: '3px 3px 0 0' }} />
-              <span style={{ width: 14, height: 44, background: '#C9694E', borderRadius: '3px 3px 0 0' }} />
-              <span style={{ width: 18, height: 50, border: '2px solid #2A2520', borderBottom: 0, borderRadius: '3px 3px 0 0', transform: 'rotate(12deg)', transformOrigin: 'bottom left', marginLeft: 4 }} />
-            </span>
-            <Lighthouse />
-          </div>
         </div>
-        <div className="plank" aria-hidden="true" />
-        <div className="shelf-row">
-          {active.map((p, i) => <Folder key={p.id} p={p} i={i} />)}
-          <button className="fd new" onClick={() => setNewOpen(true)}>
-            <span className="an" style={{ fontSize: 30 }}>+ New folder</span>
-            <span className="mono muted">Learning or creative</span>
-          </button>
-          {finished.map(p => (
-            <Link key={p.id} to={`/p/${p.id}`} className="spine" style={{ height: 200 + (p.name.length % 5) * 14, background: p.color }} title={`${p.name} (finished)`}>
-              {p.name}
-            </Link>
-          ))}
-        </div>
-        <div className="plank" aria-hidden="true" />
-      </section>
+      </details>
 
       <Goals />
       {newOpen && <NewProjectModal onClose={() => setNewOpen(false)} />}
@@ -97,37 +126,14 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-function Folder({ p, i }: { p: Project; i: number }) {
-  const pct = progress(p);
-  const current = p.units.findIndex(u => u.status !== 'done');
-  const idx = current === -1 ? p.units.length : current + 1;
+function ShelfFolder({ p, i, z }: { p: Project; i: number; z: number }) {
+  const label = projectLabel(p); const st = labelStyle(label);
   return (
-    <Link className="fd" to={`/p/${p.id}`} style={{ background: p.color, color: '#2A2520' }}>
-      <span className="tab" style={{ left: 12 + (i * 26) % 60, background: p.color }}>
-        Folder_{String(i + 1).padStart(2, '0')} // {p.category}
-      </span>
-      <span className="fr" />
-      <span className="mono" style={{ fontSize: 13 }}>{p.units.length ? `${unitWord(p)} ${String(Math.min(idx, p.units.length)).padStart(2, '0')}/${String(p.units.length).padStart(2, '0')}` : 'No units yet'}</span>
-      <span className="an" style={{ fontSize: 34, lineHeight: .95 }}>{p.name}</span>
-      <UnitGrid p={p} />
-      <span className="an" style={{ fontSize: 72, lineHeight: 1, marginTop: 'auto' }}>{pct}%</span>
-      <span className="mono" style={{ fontSize: 13 }}>{p.collaborators.length ? `With ${p.collaborators.join(', ')}` : 'Solo'} · Open →</span>
+    <Link className="df" to={`/p/${p.id}`} style={{ background: st.bg, color: st.fg, zIndex: z }} aria-label={`${p.name}, ${label}, ${progress(p)} percent done`}>
+      <span className="dtn">{String(i + 1).padStart(2, '0')}</span>
+      <span className="dmeta"><span className="mono">{label}</span><Ring pct={progress(p)} fg={st.fg} /></span>
+      <span className="dv an">{p.name}</span>
     </Link>
-  );
-}
-
-/** Small squares, one per module/stage, filled by status. */
-function UnitGrid({ p }: { p: Project }) {
-  if (!p.units.length) return null;
-  return (
-    <div aria-hidden="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, background: 'rgba(42,37,32,.14)', padding: 10, borderRadius: 3 }}>
-      {p.units.map(u => (
-        <span key={u.id} style={{
-          width: 14, height: 14, border: '1.5px solid #2A2520',
-          background: u.status === 'done' ? '#2A2520' : u.status === 'doing' ? '#FBF7EF' : 'transparent',
-        }} />
-      ))}
-    </div>
   );
 }
 

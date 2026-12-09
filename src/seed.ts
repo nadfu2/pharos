@@ -26,7 +26,7 @@ const unit = (title: string, status: Unit['status'], due?: string): Unit => ({ i
 
 export function seed(): State {
   const py: Project = {
-    id: uid(), name: 'Python for Engineers', kind: 'learning', category: 'Course', color: PALETTE.slate,
+    id: uid(), name: 'Python for Engineers', kind: 'learning', category: 'Learning', color: PALETTE.slate,
     description: 'Learning Python for engineering calculations, one module a week.',
     finished: false, created: Date.now(), collaborators: ['Maya', 'Tom'],
     units: [
@@ -90,19 +90,19 @@ export function seed(): State {
   ];
 
   const web: Project = {
-    id: uid(), name: 'Portfolio website', kind: 'creative', category: 'Coding', color: PALETTE.rust,
+    id: uid(), name: 'Portfolio website', kind: 'creative', category: 'Creative', color: PALETTE.rust,
     description: 'A personal site to show engineering projects.', finished: false, created: Date.now(), collaborators: ['Priya'],
     units: [unit('Research & moodboard', 'done'), unit('Wireframes', 'done'), unit('Build pages', 'doing'), unit('Content', 'todo'), unit('Launch', 'todo')],
     events: [], files: [], messages: [], reflections: [], minis: [], snippets: [], docs: [],
   };
   const jp: Project = {
-    id: uid(), name: 'Japanese N5', kind: 'learning', category: 'Language', color: PALETTE.ochre,
+    id: uid(), name: 'Japanese N5', kind: 'learning', category: 'Learning', color: PALETTE.ochre,
     description: '', finished: false, created: Date.now(), collaborators: [],
     units: Array.from({ length: 9 }, (_, i) => unit(`Chapter ${i + 1}`, i < 2 ? 'done' : 'todo')),
     events: [], files: [], messages: [], reflections: [], minis: [], snippets: [], docs: [],
   };
   const done: Project = {
-    id: uid(), name: 'CAD basics', kind: 'learning', category: 'Course', color: PALETTE.sage,
+    id: uid(), name: 'CAD basics', kind: 'learning', category: 'Learning', color: PALETTE.sage,
     description: '', finished: true, created: Date.now(), collaborators: [],
     units: [unit('Sketches', 'done'), unit('Extrudes', 'done')],
     events: [], files: [], messages: [], reflections: [], minis: [], snippets: [], docs: [],

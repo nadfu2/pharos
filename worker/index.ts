@@ -85,6 +85,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/i;
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
+
+async function areFriends(env: Env, a: string, b: string) {
+  const row = await env.DB.prepare(
+    `SELECT id FROM friendships WHERE status = 'accepted' AND ((requester = ?1 AND addressee = ?2) OR (requester = ?2 AND addressee = ?1))`,
+  ).bind(a, b).first();
+  return !!row;
+}
+const MAX_DM = 2000;
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -194,6 +203,101 @@ export default {
           'INSERT INTO user_state (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
         ).bind(user.id, JSON.stringify(parsed.data), t).run();
         return json({ updatedAt: t });
+      }
+
+
+      // ---------- friends ----------
+      if (route === 'GET /api/friends') {
+        const rows = await env.DB.prepare(
+          `SELECT f.id, f.requester, f.status, f.created_at, p.user_id AS other, p.name, p.username
+             FROM friendships f JOIN profiles p ON p.user_id = CASE WHEN f.requester = ?1 THEN f.addressee ELSE f.requester END
+            WHERE f.requester = ?1 OR f.addressee = ?1 ORDER BY f.created_at DESC`,
+        ).bind(user.id).all<{ id: string; requester: string; status: string; created_at: number; other: string; name: string; username: string | null }>();
+        const unread = await env.DB.prepare(
+          `SELECT m.from_id AS fid, COUNT(*) AS n FROM dm_messages m
+            LEFT JOIN dm_reads r ON r.user_id = ?1 AND r.friend_id = m.from_id
+            WHERE m.to_id = ?1 AND m.id > COALESCE(r.last_id, 0) GROUP BY m.from_id`,
+        ).bind(user.id).all<{ fid: string; n: number }>();
+        const un = new Map(unread.results.map(r => [r.fid, r.n]));
+        const person = (r: (typeof rows.results)[number]) => ({ requestId: r.id, userId: r.other, name: r.name, username: r.username, since: r.created_at });
+        return json({
+          friends: rows.results.filter(r => r.status === 'accepted').map(r => ({ ...person(r), unread: un.get(r.other) ?? 0 })),
+          incoming: rows.results.filter(r => r.status === 'pending' && r.requester !== user.id).map(person),
+          outgoing: rows.results.filter(r => r.status === 'pending' && r.requester === user.id).map(person),
+        });
+      }
+
+      if (route === 'POST /api/friends/request') {
+        const b = await body<{ username?: string }>(req);
+        const uname = str(b?.username, 21).replace(/^@/, '');
+        if (!USERNAME_RE.test(uname)) return err(400, 'Enter their username: 3 to 20 letters, numbers or underscores.');
+        const target = await env.DB.prepare('SELECT user_id, name FROM profiles WHERE username = ?').bind(uname).first<{ user_id: string; name: string }>();
+        if (!target) return err(404, 'No one has that username. Check the spelling with your friend.');
+        if (target.user_id === user.id) return err(400, 'That is your own username.');
+        const existing = await env.DB.prepare(
+          'SELECT id, requester, status FROM friendships WHERE (requester = ?1 AND addressee = ?2) OR (requester = ?2 AND addressee = ?1)',
+        ).bind(user.id, target.user_id).first<{ id: string; requester: string; status: string }>();
+        if (existing) {
+          if (existing.status === 'accepted') return err(409, `You are already friends with ${target.name || uname}.`);
+          if (existing.requester === user.id) return err(409, 'You already sent them a request. They need to accept it.');
+          await env.DB.prepare(`UPDATE friendships SET status = 'accepted' WHERE id = ?`).bind(existing.id).run();
+          return json({ result: 'accepted', name: target.name || uname });
+        }
+        const pending = await env.DB.prepare(`SELECT COUNT(*) AS n FROM friendships WHERE requester = ? AND status = 'pending'`).bind(user.id).first<{ n: number }>();
+        if ((pending?.n ?? 0) >= 30) return err(429, 'You have too many requests waiting. Cancel some first.');
+        await env.DB.prepare(`INSERT INTO friendships (id, requester, addressee, status, created_at) VALUES (?, ?, ?, 'pending', ?)`)
+          .bind(crypto.randomUUID(), user.id, target.user_id, now()).run();
+        return json({ result: 'sent', name: target.name || uname });
+      }
+
+      if (route === 'POST /api/friends/respond') {
+        const b = await body<{ requestId?: string; accept?: boolean }>(req);
+        if (!b || typeof b.requestId !== 'string') return err(400, 'Bad request.');
+        const row = await env.DB.prepare(`SELECT id FROM friendships WHERE id = ? AND addressee = ? AND status = 'pending'`).bind(b.requestId, user.id).first();
+        if (!row) return err(404, 'That request is no longer there.');
+        if (b.accept) await env.DB.prepare(`UPDATE friendships SET status = 'accepted' WHERE id = ?`).bind(b.requestId).run();
+        else await env.DB.prepare('DELETE FROM friendships WHERE id = ?').bind(b.requestId).run();
+        return json({ ok: true });
+      }
+
+      if (route === 'POST /api/friends/remove') {
+        const b = await body<{ userId?: string }>(req);
+        if (!b || typeof b.userId !== 'string') return err(400, 'Bad request.');
+        const wasFriends = await areFriends(env, user.id, b.userId);
+        await env.DB.prepare('DELETE FROM friendships WHERE (requester = ?1 AND addressee = ?2) OR (requester = ?2 AND addressee = ?1)').bind(user.id, b.userId).run();
+        if (wasFriends) {
+          await env.DB.prepare('DELETE FROM dm_messages WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)').bind(user.id, b.userId).run();
+          await env.DB.prepare('DELETE FROM dm_reads WHERE (user_id = ?1 AND friend_id = ?2) OR (user_id = ?2 AND friend_id = ?1)').bind(user.id, b.userId).run();
+        }
+        return json({ ok: true });
+      }
+
+      // ---------- direct messages between friends ----------
+      if (route === 'GET /api/dm') {
+        const other = str(url.searchParams.get('with'), 64);
+        if (!other || !(await areFriends(env, user.id, other))) return err(403, 'You can only message friends.');
+        const after = Math.max(0, parseInt(url.searchParams.get('after') || '0', 10) || 0);
+        const rows = await env.DB.prepare(
+          `SELECT id, from_id, body, created_at FROM dm_messages
+            WHERE id > ?3 AND ((from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)) ORDER BY id ASC LIMIT 200`,
+        ).bind(user.id, other, after).all<{ id: number; from_id: string; body: string; created_at: number }>();
+        const last = rows.results.at(-1)?.id;
+        if (last) await env.DB.prepare(
+          'INSERT INTO dm_reads (user_id, friend_id, last_id) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, friend_id) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)',
+        ).bind(user.id, other, last).run();
+        return json({ messages: rows.results.map(m => ({ id: m.id, mine: m.from_id === user.id, text: m.body, at: m.created_at })) });
+      }
+
+      if (route === 'POST /api/dm') {
+        const b = await body<{ to?: string; text?: string }>(req);
+        const text = typeof b?.text === 'string' ? b.text.trim() : '';
+        if (!b || typeof b.to !== 'string' || !(await areFriends(env, user.id, b.to))) return err(403, 'You can only message friends.');
+        if (!text) return err(400, 'Write a message first.');
+        if (text.length > MAX_DM) return err(400, `Messages can be up to ${MAX_DM} characters.`);
+        const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM dm_messages WHERE from_id = ? AND created_at > ?').bind(user.id, now() - 60).first<{ n: number }>();
+        if ((recent?.n ?? 0) >= 30) return err(429, 'You are sending messages too fast. Wait a moment.');
+        const r = await env.DB.prepare('INSERT INTO dm_messages (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?)').bind(user.id, b.to, text, now()).run();
+        return json({ id: r.meta.last_row_id });
       }
 
       if (route === 'POST /api/account/delete') {

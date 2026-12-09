@@ -359,3 +359,13 @@ button.caret:hover { opacity: 1; }
   .ribbonwrap .ribbon > * { flex: none; }
   .findbar { gap: 6px; }
 }
+
+/* Friends: direct messages */
+.dmbox { border: 1.5px solid #1E1D1B; border-radius: 14px; background: #FBF7EF; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.dmlist { display: flex; flex-direction: column; gap: 6px; max-height: 280px; min-height: 90px; overflow-y: auto; padding: 4px; }
+.dmm { align-self: flex-start; max-width: 80%; background: #D9CDB4; border-radius: 12px 12px 12px 3px; padding: 7px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dmm.mine { align-self: flex-end; background: #6F705A; color: #fff; border-radius: 12px 12px 3px 12px; }
+.badge { background: #C9694E; color: #fff; border-radius: 999px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+.err { color: #A9533C; font-weight: 600; font-size: 14px; }
+.btn.ghost { color: var(--ink); background: transparent; }
+.btn.ghost:hover { background: rgba(30,29,27,.08); }

@@ -13,8 +13,9 @@ export default function Home() {
   const [newOpen, setNewOpen] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const unseen = state.activity.filter(a => a.at > state.seenActivity).length;
-  const active = state.projects.filter(p => !p.finished);
-  const finished = state.projects.filter(p => p.finished);
+  const active = state.projects.filter(p => !p.finished && !p.archived);
+  const finished = state.projects.filter(p => p.finished && !p.archived);
+  const archived = state.projects.filter(p => p.archived);
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState<Sort>('recent');
   const labels = allLabels(state.projects);
@@ -76,6 +77,22 @@ export default function Home() {
           </details>
         )}
       </section>
+
+      {archived.length > 0 && (
+        <details className="more" style={{ marginTop: 10 }}>
+          <summary className="mono">Archive · {archived.length}</summary>
+          <div className="col" style={{ gap: 8, marginTop: 10 }}>
+            {archived.map(p => (
+              <div key={p.id} className="row" style={{ flexWrap: 'nowrap', borderBottom: '1px solid #CFC6B5', paddingBottom: 8 }}>
+                <span className="dot" style={{ background: folderStyle(p).bg, width: 14, height: 14 }} />
+                <Link to={`/p/${p.id}`} className="grow" style={{ fontWeight: 600 }}>{p.name}<span className="mono muted" style={{ marginLeft: 10, fontSize: 11 }}>{projectLabel(p)}</span></Link>
+                <button className="ob" onClick={() => update(s => { const x = s.projects.find(y => y.id === p.id); if (x) delete x.archived; })}>Restore</button>
+                <button className="ob" style={{ color: '#A9533C' }} onClick={() => { if (confirm(`Delete “${p.name}” and everything in it? This can't be undone.`)) update(s => { s.projects = s.projects.filter(y => y.id !== p.id); }); }}>Delete</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       <details className="more" style={{ marginTop: 10 }}>
         <summary className="mono">Today, this week, activity</summary>

@@ -18,7 +18,7 @@ export default function ProjectLayout() {
         <div className="phead" style={{ marginBottom: 18 }}>
           <div className="col" style={{ gap: 6 }}>
             <Link to="/" className="mono" style={{ opacity: .8 }}>← Shelf</Link>
-            <h1 className="an" style={{ fontSize: 56, lineHeight: .95 }}>{p.name}{p.finished && <span className="pill" style={{ marginLeft: 12, verticalAlign: 'middle' }}>Finished</span>}</h1>
+            <h1 className="an" style={{ fontSize: 56, lineHeight: .95 }}>{p.name}{p.finished && <span className="pill" style={{ marginLeft: 12, verticalAlign: 'middle' }}>Finished</span>}{p.archived && <span className="pill" style={{ marginLeft: 12, verticalAlign: 'middle' }}>Archived</span>}</h1>
           </div>
           <div className="row" style={{ gap: 12 }}>
             <Ring pct={progress(p)} size={56} fg={st.fg} />
@@ -229,6 +229,7 @@ export function Overview() {
 
       <div className="row" style={{ borderTop: '1px solid #CFC6B5', paddingTop: 16 }}>
         <button className="ob" onClick={() => setSettings(true)}>Project settings</button>
+        <button className="ob" onClick={() => { updateProject(x => { if (x.archived) delete x.archived; else x.archived = true; }); if (!p.archived) nav('/'); }}>{p.archived ? 'Restore from archive' : 'Archive project'}</button>
         <button className="ob" onClick={() => updateProject((x, st) => { x.finished = !x.finished; log(st, x.finished ? `Finished ${x.name}` : `Reopened ${x.name}`, x.id); })}>
           {p.finished ? 'Reopen project' : 'Mark project finished'}
         </button>

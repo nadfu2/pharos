@@ -34,6 +34,8 @@ export interface DevItem { id: string; title: string; kind: 'task' | 'bug'; poin
 export interface Project {
   id: string; name: string; kind: 'learning' | 'creative'; category: string; color: string;
   description: string; finished: boolean; created: number; collaborators: string[];
+  /** Archived projects are hidden from the shelf and groups until restored. */
+  archived?: boolean;
   /** Which optional tabs this project shows. Missing means the original set. */
   tabs?: string[];
   links?: PinLink[]; roadmap?: RoadItem[]; releases?: Release[]; dev?: DevItem[];

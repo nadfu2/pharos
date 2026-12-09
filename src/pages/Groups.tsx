@@ -9,7 +9,7 @@ const chan = (m: { channel?: string }) => m.channel || 'general';
 export default function Groups() {
   const { state, update, log } = useStore();
   const [sp, setSp] = useSearchParams();
-  const groups = state.projects.filter(p => !p.finished);
+  const groups = state.projects.filter(p => !p.finished && !p.archived);
   const g: Project | undefined = groups.find(p => p.id === sp.get('g')) ?? groups[0];
   const channels = g ? channelsOf(g) : [];
   const ch = g && channels.includes(sp.get('c') ?? '') ? sp.get('c')! : 'general';

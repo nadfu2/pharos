@@ -1,0 +1,10 @@
+{
+  // Deploy Pharos as static assets on Cloudflare Workers.
+  "name": "pharos",
+  "compatibility_date": "2026-12-09",
+  "assets": {
+    "directory": "./dist/",
+    // Serve index.html for app routes like /p/<id>/modules
+    "not_found_handling": "single-page-application"
+  }
+}

@@ -41,6 +41,12 @@ npm run dev
 
 Production database: apply new migrations with `npx wrangler d1 migrations apply pharos-db --remote`.
 
+## Importing a syllabus
+
+On a folder's Modules tab, **Import syllabus** reads a PDF, Word (.docx) or .txt file **in the browser** (nothing is uploaded) and proposes modules. You review and edit them before anything is added.
+
+It looks for structure in this order and says which one it used: a schedule table (Week | Date | Topic | Reading | Due), headings like "Week 3" or "Module 2", dated lines, the file's own section headings, numbered lists. If none fit it cuts the topic lines into even modules and marks the result as a guess. It also picks out assessment dates for the Planner. Limits: scanned (image-only) PDFs and old .doc files can't be read, and it can't understand meaning, only layout and wording.
+
 ## How it works right now
 
 - **Data** is saved to your account (see above) and cached in the browser. Uploaded files are kept in the browser's IndexedDB on that device only.
@@ -59,6 +65,9 @@ Production database: apply new migrations with `npx wrangler d1 migrations apply
 - Desktop app wrapper (Tauri or Electron)
 
 ## Code map
+
+- `src/lib/extract.ts` reads PDF (pdf.js) and Word (mammoth) into lines; `src/lib/syllabus.ts` turns lines into modules; `src/pages/SyllabusImport.tsx` is the review screen.
+
 
 | Path | What |
 |---|---|

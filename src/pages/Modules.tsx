@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { uid, unitWord, useProject, type Block, type Project } from '../store';
 import { StatusPill } from '../ui';
+import SyllabusImport from './SyllabusImport';
 
 const BAND_COLORS = ['#6B84B0', '#C9694E', '#DDAA4F', '#93A174', '#E2A99B'];
 
@@ -9,6 +10,7 @@ export default function Modules() {
   const { pid } = useParams();
   const { project: p, updateProject, log } = useProject(pid);
   const [sel, setSel] = useState(0);
+  const [imp, setImp] = useState(false);
   if (!p) return null;
   const word = unitWord(p);
   const i = Math.min(sel, Math.max(0, p.units.length - 1));
@@ -35,10 +37,14 @@ export default function Modules() {
           <button className={`ob ${p.kind === 'learning' ? 'on' : ''}`} onClick={() => updateProject(x => { x.kind = 'learning'; })}>Learning · modules</button>
           <button className={`ob ${p.kind === 'creative' ? 'on' : ''}`} onClick={() => updateProject(x => { x.kind = 'creative'; })}>Creative · stages</button>
         </div>
-        <button className="btn" onClick={addUnit}>+ {word}</button>
+        <div className="row">
+          <button className="ob" onClick={() => setImp(true)}>Import syllabus</button>
+          <button className="btn" onClick={addUnit}>+ {word}</button>
+        </div>
       </div>
+      {imp && <SyllabusImport project={p} onClose={() => setImp(false)} />}
 
-      {!u ? <div className="empty">No {word.toLowerCase()}s yet. Add one to start planning.</div> : (
+      {!u ? <div className="empty">No {word.toLowerCase()}s yet. Add one, or <button className="ghost" onClick={() => setImp(true)}>import a syllabus</button> and I’ll split it up for you.</div> : (
         <div className="side">
           <div className="col" style={{ gap: 4 }}>
             {p.units.map((x, k) => (

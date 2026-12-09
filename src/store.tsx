@@ -37,7 +37,7 @@ export interface Todo { id: string; text: string; done: boolean; date: string; p
 export interface Goal { id: string; text: string; done: boolean }
 export interface Friend { id: string; name: string; color: string; note: string }
 export interface Activity { id: string; text: string; at: number; projectId?: string }
-export interface Profile { name: string; tagline: string; city: string }
+export interface Profile { name: string; tagline: string; city: string; username?: string }
 export interface State {
   version: 1; profile: Profile; projects: Project[]; todos: Todo[]; goals: Goal[];
   friends: Friend[]; activity: Activity[]; seenActivity: number;
@@ -72,15 +72,11 @@ export function newProject(name: string, kind: Project['kind'], category: string
   };
 }
 
-const KEY = 'pharos:v1';
+export const emptyState = (profile: Profile): State => ({
+  version: 1, profile, projects: [], todos: [], goals: [], friends: [], activity: [], seenActivity: Date.now(),
+});
 
-function load(): State {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as State;
-  } catch { /* storage unavailable or corrupt: fall back to sample data */ }
-  return seed();
-}
+type Sync = 'loading' | 'saved' | 'saving' | 'offline';
 
 interface Ctx {
   state: State;
@@ -88,29 +84,98 @@ interface Ctx {
   update: (fn: (s: State) => void) => void;
   log: (s: State, text: string, projectId?: string) => void;
   reset: (blank: boolean) => void;
+  sync: Sync;
 }
 const StoreCtx = createContext<Ctx | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>(load);
-  const first = useRef(true);
+const cacheKey = (userId: string) => `pharos:v1:${userId}`;
+
+/**
+ * Holds the signed-in user's data. It paints from a local cache straight away,
+ * loads the saved copy from the server, then saves changes back (debounced).
+ */
+export function StoreProvider({ userId, profile, children }: { userId: string; profile: Profile; children: ReactNode }) {
+  const [state, setState] = useState<State | null>(() => {
+    try { const raw = localStorage.getItem(cacheKey(userId)); if (raw) return JSON.parse(raw) as State; } catch { /* no cache yet */ }
+    return null;
+  });
+  const [sync, setSync] = useState<Sync>('loading');
+  const loaded = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const latest = useRef<State | null>(state);
+
+  // Load the saved copy
   useEffect(() => {
-    if (first.current) { first.current = false; }
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota or private mode */ }
-  }, [state]);
-  const update = (fn: (s: State) => void) =>
-    setState(prev => { const next = structuredClone(prev); fn(next); return next; });
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await fetch('/api/state');
+        if (!r.ok) throw new Error(String(r.status));
+        const { data } = await r.json() as { data: State | null };
+        if (cancelled) return;
+        const next = data ? { ...data, profile: { ...data.profile, ...profile } } : emptyState(profile);
+        latest.current = next; fromServer.current = next; loaded.current = true;
+        setState(next); setSync('saved');
+      } catch {
+        if (cancelled) return;
+        loaded.current = false;
+        setSync('offline');
+        if (!latest.current) { const next = emptyState(profile); latest.current = next; setState(next); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const push = async (s: State) => {
+    setSync('saving');
+    try {
+      const r = await fetch('/api/state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: s }) });
+      if (!r.ok) throw new Error(String(r.status));
+      setSync('saved');
+    } catch { setSync('offline'); }
+  };
+
+  // Pure updater: React may run it twice in development, so no side effects in here.
+  const update = (fn: (s: State) => void) => setState(prev => { const next = structuredClone(prev as State); fn(next); return next; });
+
+  // Whenever the data changes: refresh the local cache and queue a save
+  const fromServer = useRef<State | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    latest.current = state;
+    if (state === fromServer.current) return;
+    try { localStorage.setItem(cacheKey(userId), JSON.stringify(state)); } catch { /* quota or private mode */ }
+    if (!loaded.current) return;
+    setSync('saving');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { timer.current = undefined; push(state); }, 1200);
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Try again if a save failed, and flush pending changes when the tab is closed
+  useEffect(() => {
+    const retry = () => { if (latest.current && loaded.current) push(latest.current); };
+    const hide = () => {
+      if (document.visibilityState === 'hidden' && timer.current && latest.current && loaded.current) {
+        window.clearTimeout(timer.current); timer.current = undefined;
+        fetch('/api/state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: latest.current }), keepalive: true }).catch(() => {});
+      }
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', hide);
+    return () => { window.removeEventListener('online', retry); document.removeEventListener('visibilitychange', hide); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const log = (s: State, text: string, projectId?: string) => {
     s.activity.unshift({ id: uid(), text, at: Date.now(), projectId });
     s.activity = s.activity.slice(0, 200);
   };
   const reset = (blank: boolean) => {
-    const base = seed();
-    if (blank) {
-      setState({ ...base, projects: [], todos: [], goals: [], friends: [], activity: [], seenActivity: Date.now() });
-    } else setState(base);
+    const profile = latest.current?.profile ?? { name: '', tagline: '', city: '' };
+    setState(blank ? emptyState(profile) : { ...seed(), profile });
   };
-  return <StoreCtx.Provider value={{ state, update, log, reset }}>{children}</StoreCtx.Provider>;
+
+  if (!state) return <div className="empty" style={{ margin: 40 }}>Loading your shelf…</div>;
+  return <StoreCtx.Provider value={{ state, update, log, reset, sync }}>{children}</StoreCtx.Provider>;
 }
 
 export function useStore() {

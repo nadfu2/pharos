@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parseYmd, progress, uid, unitWord, useStore, ymd, type Project } from '../store';
 import { Lighthouse, Modal, NewProjectModal, timeAgo } from '../ui';
+import { useAuth } from '../auth';
 
 type Tab = 'today' | 'week' | 'activity' | 'friends';
 
@@ -292,30 +293,56 @@ function Goals() {
 
 function ProfileModal({ onClose }: { onClose: () => void }) {
   const { state, update, reset } = useStore();
+  const { saveProfile, logout, deleteAccount, user } = useAuth();
   const nav = useNavigate();
   const [p, setP] = useState(state.profile);
-  const [confirm, setConfirm] = useState<'' | 'blank' | 'sample'>('');
+  const [confirm, setConfirm] = useState<'' | 'blank' | 'sample' | 'delete'>('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true); setError('');
+    const msg = await saveProfile({ name: p.name.trim(), username: state.profile.username || '', bio: p.tagline.trim(), city: p.city.trim(), setupDone: true });
+    setBusy(false);
+    if (msg) { setError(msg); return; }
+    update(s => { s.profile = { ...s.profile, name: p.name.trim(), tagline: p.tagline.trim(), city: p.city.trim() }; });
+    onClose();
+  };
   return (
     <Modal title="Profile" onClose={onClose}>
       <label className="lbl"><span>Name</span><input className="field" value={p.name} onChange={e => setP({ ...p, name: e.target.value })} /></label>
       <label className="lbl"><span>About</span><input className="field" value={p.tagline} onChange={e => setP({ ...p, tagline: e.target.value })} /></label>
       <label className="lbl"><span>City</span><input className="field" value={p.city} onChange={e => setP({ ...p, city: e.target.value })} /></label>
-      <button className="btn" onClick={() => { update(s => { s.profile = p; }); onClose(); }}>Save</button>
+      <div className="muted" style={{ fontSize: 14 }}>Signed in as {user?.email}{state.profile.username ? ` · @${state.profile.username}` : ''}</div>
+      {error && <div role="alert" style={{ color: '#A9533C', fontWeight: 600 }}>{error}</div>}
+      <button className="btn" disabled={busy || !p.name.trim()} onClick={save}>Save</button>
       <hr style={{ border: 0, borderTop: '1px solid #CFC6B5', width: '100%' }} />
-      <span className="muted" style={{ fontSize: 14 }}>Everything is saved in this browser for now.</span>
       {!confirm && (
         <div className="row">
-          <button className="ob" onClick={() => setConfirm('blank')}>Start fresh</button>
-          <button className="ob" onClick={() => setConfirm('sample')}>Reload sample data</button>
+          <button className="ob" onClick={() => setConfirm('blank')}>Clear all folders</button>
+          <button className="ob" onClick={() => setConfirm('sample')}>Load sample data</button>
+          <button className="ob" onClick={async () => { await logout(); }}>Log out</button>
+          <button className="ob" style={{ color: '#A9533C' }} onClick={() => setConfirm('delete')}>Delete account</button>
         </div>
       )}
-      {confirm && (
+      {(confirm === 'blank' || confirm === 'sample') && (
         <div className="card col">
-          <strong>{confirm === 'blank' ? 'Delete all projects and start empty?' : 'Replace everything with the sample data?'}</strong>
+          <strong>{confirm === 'blank' ? 'Delete all your folders and start empty?' : 'Replace your folders with the sample data?'}</strong>
           <span className="muted" style={{ fontSize: 14 }}>This can't be undone.</span>
           <div className="row">
             <button className="btn" onClick={() => { reset(confirm === 'blank'); onClose(); nav('/'); }}>Yes, do it</button>
             <button className="ob" onClick={() => setConfirm('')}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {confirm === 'delete' && (
+        <div className="card col">
+          <strong>Delete your account and all its data?</strong>
+          <span className="muted" style={{ fontSize: 14 }}>This removes your account and everything saved online. Uploaded files on this device stay until you clear site data. It can't be undone.</span>
+          <input className="field" type="password" autoComplete="current-password" placeholder="Enter your password to confirm" value={password} onChange={e => setPassword(e.target.value)} />
+          <div className="row">
+            <button className="btn" disabled={!password || busy} onClick={async () => { setBusy(true); const m = await deleteAccount(password); setBusy(false); if (m) setError(m); }}>Delete forever</button>
+            <button className="ob" onClick={() => { setConfirm(''); setPassword(''); }}>Cancel</button>
           </div>
         </div>
       )}

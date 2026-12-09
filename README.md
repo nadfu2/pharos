@@ -13,27 +13,46 @@ npm run dev
 
 Then open the address it prints (usually http://localhost:5173).
 
-## Deploy on Cloudflare Pages
+## Deploy on Cloudflare (Workers)
 
-1. In the Cloudflare dashboard go to **Workers & Pages → Create → Pages → Connect to Git** and pick this repo.
-2. Build settings:
-   - Framework preset: **React (Vite)** (or None)
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-3. Save and deploy. Every push to `main` redeploys automatically.
+Pharos now needs a Worker (for accounts), so deploy it as a Worker, not Pages.
 
-There's no `404.html` in the build, so Cloudflare Pages treats it as a single-page app and links such as `/p/<id>/modules` work when refreshed.
+1. In the Cloudflare dashboard go to **Workers & Pages → Create → Import a repository** and pick this repo.
+2. Build command: `npm run build`. Leave the deploy command as the default (`npx wrangler deploy`).
+3. Every push to `main` redeploys automatically.
+
+`wrangler.jsonc` binds the D1 database and serves `index.html` for app links such as `/p/<id>/modules` so refreshing works.
+
+## Accounts and saving (Cloudflare Workers + D1)
+
+Sign-up, log-in and saved data run on a Cloudflare Worker (`worker/index.ts`) with a D1 database called `pharos-db` (schema in `migrations/`).
+
+- Passwords are hashed with PBKDF2-SHA256 (100,000 rounds, random salt) and are never stored in plain text.
+- Log-in sessions use a random token in an HttpOnly, Secure, SameSite=Lax cookie. Only a hash of the token is stored.
+- After 5 wrong passwords an account is locked for 15 minutes.
+- Each person's folders, goals, docs, etc. are saved to the database as one JSON document (max about 1.5 MB). Uploaded **files** stay in the browser they were uploaded from.
+
+Local development with the real Worker and a local database:
+
+```bash
+npx wrangler d1 migrations apply pharos-db --local
+npm run dev
+```
+
+Production database: apply new migrations with `npx wrangler d1 migrations apply pharos-db --remote`.
 
 ## How it works right now
 
-- **Data** saves in your browser (localStorage; uploaded files in IndexedDB). It's per device and per browser. Clearing site data erases it.
+- **Data** is saved to your account (see above) and cached in the browser. Uploaded files are kept in the browser's IndexedDB on that device only.
 - **Python "Try it"** runs with [Pyodide](https://pyodide.org) (v314.0.8) in a Web Worker, loaded from the jsDelivr CDN on first run (~10 MB, then cached). Programs that use `input()` read from the Inputs box, one line per call. Stop ends a stuck program.
 - **Docs** use TipTap. Save as PDF (browser print → Save as PDF), Word (.docx) or Markdown.
-- **Friends and discussion** are local for now.
+- **Friends and discussion** are still personal to your own account (labels and notes). Real friend invites and shared folders come next.
 
 ## Next round
 
-- Accounts, friends and sharing (e.g. Supabase auth + database)
+- Friend invites and shared folders (the account system is in place; usernames are ready for friend search)
+- Password reset and email verification (needs an email service)
+- Upload files to Cloudflare R2 so they follow you across devices
 - Live co-editing and comments on docs
 - GitHub sign-in to pick repos and pull code into docs
 - Board and calendar views for tables; more languages in the runner

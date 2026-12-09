@@ -1,6 +1,10 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes, Link } from 'react-router-dom';
 import { TopBar } from './ui';
+import { useAuth } from './auth';
+import { StoreProvider } from './store';
+import AuthPage from './pages/Auth';
+import Setup from './pages/Setup';
 import Home from './pages/Home';
 import Friends from './pages/Friends';
 import ProjectLayout, { Overview } from './pages/Project';
@@ -14,6 +18,18 @@ import Code from './pages/Code';
 const DocPage = lazy(() => import('./pages/Doc'));
 
 export default function App() {
+  const { status, user, profile } = useAuth();
+  if (status === 'loading') return <div className="empty" style={{ margin: 40 }}>Loading…</div>;
+  if (status === 'out' || !user) return <AuthPage />;
+  if (!profile?.setupDone) return <Setup />;
+  return (
+    <StoreProvider key={user.id} userId={user.id} profile={{ name: profile.name, tagline: profile.bio, city: profile.city, username: profile.username ?? undefined }}>
+      <Shell />
+    </StoreProvider>
+  );
+}
+
+function Shell() {
   return (
     <div className="wrap">
       <TopBar />

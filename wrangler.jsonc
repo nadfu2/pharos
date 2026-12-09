@@ -1,10 +1,21 @@
 {
-  // Deploy Pharos as static assets on Cloudflare Workers.
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "pharos",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-12-09",
   "assets": {
-    "directory": "./dist/",
+    "binding": "ASSETS",
     // Serve index.html for app routes like /p/<id>/modules
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    // Only /api/* runs the Worker first
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pharos-db",
+      "database_id": "cc4bcbb2-6022-4e07-bade-82d895561d5d",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { FOLDER_COLORS, newProject, useStore, type Status } from './store';
+import { useAuth } from './auth';
 
 export function LogoMark({ size = 22 }: { size?: number }) {
   return (
@@ -29,15 +30,21 @@ export function Lighthouse() {
 
 export function TopBar() {
   const [open, setOpen] = useState(false);
+  const { sync } = useStore();
+  const { logout } = useAuth();
+  const syncText = sync === 'saved' ? 'Saved' : sync === 'saving' ? 'Saving…' : sync === 'offline' ? 'Offline: changes kept on this device' : 'Loading…';
   const now = new Date();
   return (
     <header className="topbar">
       <Link to="/" className="an logo"><LogoMark />Pharos</Link>
-      <span className="mono">{now.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' })}</span>
+      <span className="mono" aria-live="polite" style={{ color: sync === 'offline' ? '#A9533C' : undefined }}>
+        {now.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' })} · {syncText}
+      </span>
       <nav aria-label="Main" className="row" style={{ gap: 0 }}>
         <NavLink to="/" end className="nv">Home</NavLink>
         <NavLink to="/friends" className="nv">Friends</NavLink>
         <button className="nv" onClick={() => setOpen(true)}>+ New folder</button>
+        <button className="nv" onClick={() => logout()}>Log out</button>
       </nav>
       {open && <NewProjectModal onClose={() => setOpen(false)} />}
     </header>

@@ -2,7 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { uid, useProject, type Doc } from '../store';
+import { TextStyleKit } from '@tiptap/extension-text-style';
+import Highlight from '@tiptap/extension-highlight';
+import TextAlign from '@tiptap/extension-text-align';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
+import { TaskList, TaskItem } from '@tiptap/extension-list';
+import Typography from '@tiptap/extension-typography';
+import Ribbon from '../doc/Ribbon';
+import Ruler from '../doc/Ruler';
+import { ImageX, ParaFormat, PageBreak, Search } from '../doc/extensions';
+import { dims, fontCss, pageOf, PX_PER_CM } from '../doc/pageSetup';
+import { printDoc } from '../doc/print';
+
+const cellBg = { backgroundColor: { default: null, parseHTML: (el: HTMLElement) => el.style.backgroundColor || el.getAttribute('data-bg') || null, renderHTML: (a: any) => a.backgroundColor ? { 'data-bg': a.backgroundColor, style: `background-color:${a.backgroundColor}` } : {} } };
+const TableCellX = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cellBg }; } });
+const TableHeaderX = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellBg }; } });
+import { uid, useProject, type Doc, type PageSetup } from '../store';
 import { Modal, download } from '../ui';
 import { toDocx, toMarkdown } from '../lib/exporters';
 
@@ -37,8 +54,17 @@ function DocEditor({ doc }: { doc: Doc }) {
   const [title, setTitle] = useState(doc.title);
   const [codeOpen, setCodeOpen] = useState(false);
   const [saved, setSaved] = useState(true);
+  const [findOpen, setFindOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [spell, setSpell] = useState(true);
+  const [toast, setToast] = useState('');
+  const [pages, setPages] = useState(1);
   const timer = useRef<number | undefined>(undefined);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const pg = pageOf(doc.page);
+  const [w, h] = dims(pg);
 
+  const notify = (m: string) => { setToast(m); window.setTimeout(() => setToast(t => (t === m ? '' : t)), 5000); };
   const save = (html: string) => {
     setSaved(false);
     window.clearTimeout(timer.current);
@@ -47,22 +73,48 @@ function DocEditor({ doc }: { doc: Doc }) {
       setSaved(true);
     }, 400);
   };
+  const setPage = (patch: Partial<PageSetup>) => updateProject(x => { const d = x.docs.find(y => y.id === doc.id); if (d) d.page = { ...(d.page || {}), ...patch }; });
   const editor = useEditor({
-    extensions: [StarterKit.configure({ link: { openOnClick: false } })],
+    extensions: [
+      StarterKit.configure({ link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' } } }),
+      TextStyleKit.configure({ backgroundColor: false, lineHeight: false }),
+      Highlight.configure({ multicolor: true }),
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      Subscript, Superscript,
+      Table.configure({ resizable: true }), TableRow, TableHeaderX, TableCellX,
+      TaskList, TaskItem.configure({ nested: true }),
+      ImageX.configure({ allowBase64: true }),
+      ParaFormat, PageBreak, Search, Typography,
+    ],
     content: doc.html,
     shouldRerenderOnTransaction: true,
+    editorProps: {
+      handleKeyDown: (_v, e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true); return true; }
+        if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); document.querySelector<HTMLButtonElement>('[aria-label^="Insert or edit link"]')?.click(); return true; }
+        return false;
+      },
+    },
     onUpdate: ({ editor }) => save(editor.getHTML()),
   });
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    const el = pageRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setPages(Math.max(1, Math.ceil((el.scrollHeight - 2) / (h * PX_PER_CM)))));
+    ro.observe(el); return () => ro.disconnect();
+  }, [h]);
   if (!editor || !p) return null;
 
-  const words = editor.getText().trim().split(/\s+/).filter(Boolean).length;
+  const text = editor.getText();
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const name = (title || 'document').replace(/[^\w\- ]+/g, '').trim() || 'document';
   const exportAs = async (kind: 'pdf' | 'docx' | 'md') => {
-    if (kind === 'pdf') { window.print(); return; }
+    if (kind === 'pdf') { await printDoc(editor.getHTML(), pg, title); return; }
     if (kind === 'md') { download(new Blob([`# ${title}\n\n${toMarkdown(editor.getHTML())}\n`], { type: 'text/markdown' }), `${name}.md`); return; }
-    download(await toDocx(editor.getJSON() as any), `${name}.docx`);
+    try { download(await toDocx(editor.getJSON() as any, pg), `${name}.docx`); } catch (e) { notify(`Word export failed: ${(e as Error).message}`); }
   };
+  const vars = { '--ph': `${h}cm`, '--mt': `${pg.top}cm`, '--mb': `${pg.bottom}cm` } as React.CSSProperties;
 
   return (
     <div className="col" style={{ gap: 0 }}>
@@ -79,12 +131,21 @@ function DocEditor({ doc }: { doc: Doc }) {
           }}>×</button>
         </div>
       </div>
-      <Ribbon editor={editor} onCode={() => setCodeOpen(true)} />
+      <Ribbon editor={editor} page={pg} setPage={setPage} onCode={() => setCodeOpen(true)} findOpen={findOpen} setFindOpen={setFindOpen} zoom={zoom} setZoom={setZoom} spell={spell} setSpell={setSpell} notify={notify} />
+      {findOpen && <FindBar editor={editor} onClose={() => { editor.commands.setSearch('', false); setFindOpen(false); editor.commands.focus(); }} />}
       <div className="desk">
-        <div className="page"><EditorContent editor={editor} /></div>
+        <div style={{ zoom, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Ruler width={w} left={pg.left} right={pg.right} zoom={zoom} onChange={(l, r) => setPage({ left: l, right: r })} />
+          <div className="page" ref={pageRef} spellCheck={spell} style={{ ...vars, width: `${w}cm`, minHeight: `${h}cm`, padding: `${pg.top}cm ${pg.right}cm ${pg.bottom}cm ${pg.left}cm`, ['--df' as string]: fontCss(pg.font), ['--ds' as string]: `${pg.fontSize}pt`, ['--cols' as string]: pg.cols }}>
+            {pg.header.trim() && <div className="pg-head">{pg.header}</div>}
+            <EditorContent editor={editor} />
+            {(pg.footer.trim() || pg.numbers) && <div className="pg-foot">{pg.footer}{pg.footer.trim() && pg.numbers ? '  ·  ' : ''}{pg.numbers ? 'Page 1' : ''}</div>}
+          </div>
+        </div>
       </div>
       <div className="statusbar mono" style={{ fontSize: 12 }}>
-        <span>{words} words</span><span>{saved ? 'Saved on this device' : 'Saving…'}</span>
+        <span>{words} words · about {pages} page{pages === 1 ? '' : 's'} · {pg.size.toUpperCase()} {pg.landscape ? 'landscape' : 'portrait'}</span>
+        <span>{toast || (saved ? 'Saved on this device' : 'Saving…')}</span>
       </div>
       {codeOpen && <InsertCode editor={editor} onClose={() => setCodeOpen(false)} sources={[
         ...p.snippets.map(s => ({ label: s.name, code: s.code, lang: s.lang })),
@@ -94,34 +155,26 @@ function DocEditor({ doc }: { doc: Doc }) {
   );
 }
 
-function Ribbon({ editor, onCode }: { editor: Editor; onCode: () => void }) {
-  const c = () => editor.chain().focus();
-  const B = ({ on, label, title, run }: { on?: boolean; label: string; title: string; run: () => void }) =>
-    <button className={on ? 'on' : ''} title={title} aria-label={title} aria-pressed={on} onMouseDown={e => e.preventDefault()} onClick={run}>{label}</button>;
-  const style = editor.isActive('heading', { level: 1 }) ? 'h1' : editor.isActive('heading', { level: 2 }) ? 'h2' : editor.isActive('heading', { level: 3 }) ? 'h3' : 'p';
+function FindBar({ editor, onClose }: { editor: Editor; onClose: () => void }) {
+  const [q, setQ] = useState(''); const [r, setR] = useState(''); const [cs, setCs] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  const storage = (editor.storage as any).search as { count: number; idx: number };
+  const run = (nq: string, ncs: boolean) => editor.commands.setSearch(nq, ncs);
+  const count = storage.count;
   return (
-    <div className="ribbon" role="toolbar" aria-label="Formatting">
-      <B label="↶" title="Undo" run={() => c().undo().run()} />
-      <B label="↷" title="Redo" run={() => c().redo().run()} />
-      <span className="sep" />
-      <select className="field" style={{ width: 140, minHeight: 34 }} value={style} aria-label="Text style" onChange={e => {
-        const v = e.target.value;
-        if (v === 'p') c().setParagraph().run(); else c().setHeading({ level: Number(v[1]) as 1 | 2 | 3 }).run();
-      }}>
-        <option value="p">Normal</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option>
-      </select>
-      <span className="sep" />
-      <B on={editor.isActive('bold')} label="B" title="Bold" run={() => c().toggleBold().run()} />
-      <B on={editor.isActive('italic')} label="I" title="Italic" run={() => c().toggleItalic().run()} />
-      <B on={editor.isActive('underline')} label="U" title="Underline" run={() => c().toggleUnderline().run()} />
-      <B on={editor.isActive('strike')} label="S̶" title="Strikethrough" run={() => c().toggleStrike().run()} />
-      <span className="sep" />
-      <B on={editor.isActive('bulletList')} label="• List" title="Bullet list" run={() => c().toggleBulletList().run()} />
-      <B on={editor.isActive('orderedList')} label="1. List" title="Numbered list" run={() => c().toggleOrderedList().run()} />
-      <B on={editor.isActive('blockquote')} label="❝" title="Quote" run={() => c().toggleBlockquote().run()} />
-      <B label="―" title="Divider" run={() => c().setHorizontalRule().run()} />
-      <span className="sep" />
-      <button onMouseDown={e => e.preventDefault()} onClick={onCode} className="mono" style={{ fontSize: 12 }}>Insert → Code</button>
+    <div className="findbar row" role="search" aria-label="Find and replace">
+      <input ref={ref} className="field" style={{ width: 200, minHeight: 36 }} placeholder="Find" aria-label="Find" value={q}
+        onChange={e => { setQ(e.target.value); run(e.target.value, cs); }}
+        onKeyDown={e => { if (e.key === 'Enter') { editor.commands.searchStep(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') onClose(); }} />
+      <input className="field" style={{ width: 200, minHeight: 36 }} placeholder="Replace with" aria-label="Replace with" value={r} onChange={e => setR(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') onClose(); }} />
+      <span className="mono" style={{ fontSize: 12, minWidth: 90 }} aria-live="polite">{q ? (count ? `${Math.min(storage.idx + 1, count)} of ${count}` : 'No matches') : ''}</span>
+      <button className="ob" onClick={() => editor.commands.searchStep(-1)} disabled={!count} aria-label="Previous match">↑</button>
+      <button className="ob" onClick={() => editor.commands.searchStep(1)} disabled={!count} aria-label="Next match">↓</button>
+      <button className="ob" onClick={() => editor.commands.replaceCurrent(r)} disabled={!count}>Replace</button>
+      <button className="ob" onClick={() => editor.commands.replaceAll(r)} disabled={!count}>Replace all</button>
+      <label className="row" style={{ gap: 6, fontSize: 14 }}><input type="checkbox" checked={cs} onChange={e => { setCs(e.target.checked); run(q, e.target.checked); }} /> Match case</label>
+      <button className="x" aria-label="Close find" onClick={onClose}>×</button>
     </div>
   );
 }

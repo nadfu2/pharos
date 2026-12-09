@@ -27,7 +27,14 @@ export interface Mini {
   repo?: string; site?: string; code?: string; checklist: CheckItem[];
 }
 export interface Snippet { id: string; name: string; lang: 'python' | 'javascript' | 'text'; code: string }
-export interface Doc { id: string; title: string; html: string; updated: number }
+export interface PageSetup {
+  size: 'a4' | 'letter' | 'legal' | 'a5'; landscape: boolean;
+  /** margins in cm */ top: number; right: number; bottom: number; left: number;
+  cols: number; header: string; footer: string; numbers: boolean;
+  /** default font stack name and size in pt */ font: string; fontSize: number;
+}
+export const DEFAULT_PAGE: PageSetup = { size: 'a4', landscape: false, top: 2.54, right: 2.54, bottom: 2.54, left: 2.54, cols: 1, header: '', footer: '', numbers: false, font: 'Inter', fontSize: 12 };
+export interface Doc { id: string; title: string; html: string; updated: number; page?: Partial<PageSetup> }
 export interface PinLink { id: string; title: string; url: string; kind: 'web' | 'app' | 'repo' | 'doc' }
 export interface RoadItem { id: string; title: string; lane: 'now' | 'next' | 'later' }
 export interface Release { id: string; name: string; date?: string; done: boolean }

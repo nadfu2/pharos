@@ -3,6 +3,7 @@ import { Route, Routes, Link, Navigate, useParams } from 'react-router-dom';
 import { TopBar } from './ui';
 import { useAuth } from './auth';
 import { StoreProvider } from './store';
+import { SharedSync } from './shared/sync';
 import AuthPage from './pages/Auth';
 import Setup from './pages/Setup';
 import Home from './pages/Home';
@@ -28,6 +29,7 @@ export default function App() {
   if (!profile?.setupDone) return <Setup />;
   return (
     <StoreProvider key={user.id} userId={user.id} profile={{ name: profile.name, tagline: profile.bio, city: profile.city, username: profile.username ?? undefined }}>
+      <SharedSync myId={user.id} />
       <Shell />
     </StoreProvider>
   );

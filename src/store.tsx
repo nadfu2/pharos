@@ -54,6 +54,8 @@ export interface Project {
   channels?: string[];
   /** Voice channels, shown beside the text channels. */
   voice?: string[];
+  /** Present when this project is shared with friends and kept in sync live. */
+  shared?: { owner: boolean; members: { userId: string; name: string; username: string | null }[] };
   units: Unit[]; events: CalEvent[]; files: FileMeta[]; messages: Message[];
   reflections: Reflection[]; minis: Mini[]; snippets: Snippet[]; docs: Doc[];
 }

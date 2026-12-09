@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@tiptap/extension-character-count": "^3.35.2",
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-list": "^3.35.2",
@@ -24,14 +26,19 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/y-tiptap": "^3.3.2",
     "docx": "^9.16.2",
     "idb-keyval": "^6.3.0",
+    "lib0": "^0.2.120",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
-    "turndown": "^7.2.5"
+    "turndown": "^7.2.5",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.1",

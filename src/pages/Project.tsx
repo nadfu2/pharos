@@ -1,3 +1,4 @@
+import PeopleBox from '../shared/PeopleBox';
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { parseYmd, progress, unitWord, useProject, useStore, ymd, TINTS, TAB_DEFS, folderStyle, projectLabel, hasTab, tabsOf } from '../store';
@@ -214,16 +215,7 @@ export function Overview() {
         <div className="col" style={{ marginTop: 10 }}>
           <textarea className="field" rows={2} value={p.description} placeholder="What is this project for?" aria-label="About this project"
             onChange={e => updateProject(x => { x.description = e.target.value; })} />
-          <div className="row">
-            <span className="mono">With</span>
-            {p.collaborators.map(c => (
-              <span key={c} className="pill">{c}<button className="x" style={{ fontSize: 14, padding: 0 }} aria-label={`Remove ${c}`} onClick={() => updateProject(x => { x.collaborators = x.collaborators.filter(n => n !== c); })}>×</button></span>
-            ))}
-            <select className="field" style={{ width: 'auto', minHeight: 34 }} value="" onChange={e => { const v = e.target.value; if (v) updateProject(x => { if (!x.collaborators.includes(v)) x.collaborators.push(v); }); }}>
-              <option value="">+ Add friend</option>
-              {state.friends.filter(f => !p.collaborators.includes(f.name)).map(f => <option key={f.id} value={f.name}>{f.name}</option>)}
-            </select>
-          </div>
+          <PeopleBox p={p} updateProject={fn => updateProject(fn)} />
         </div>
       </details>
 

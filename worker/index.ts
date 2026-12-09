@@ -1,8 +1,11 @@
 // Pharos API: accounts, sessions and per-user saved data on Cloudflare D1.
 // Routes under /api/* run this Worker first; everything else is the static app.
 
+export { ProjectRoom } from './room';
+
 interface Env {
   DB: D1Database;
+  ROOMS: DurableObjectNamespace;
   ASSETS: Fetcher;
 }
 
@@ -298,6 +301,85 @@ export default {
         if ((recent?.n ?? 0) >= 30) return err(429, 'You are sending messages too fast. Wait a moment.');
         const r = await env.DB.prepare('INSERT INTO dm_messages (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?)').bind(user.id, b.to, text, now()).run();
         return json({ id: r.meta.last_row_id });
+      }
+
+
+      // ---------- shared projects ----------
+      const isMember = async (pid: string, uid: string) =>
+        !!(await env.DB.prepare('SELECT 1 AS x FROM project_members WHERE project_id = ? AND user_id = ?').bind(pid, uid).first());
+      const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+
+      if (url.pathname.startsWith('/api/rooms/')) {
+        const pid = decodeURIComponent(url.pathname.slice('/api/rooms/'.length));
+        if (req.headers.get('upgrade') !== 'websocket') return err(426, 'Expected a WebSocket.');
+        const origin = req.headers.get('origin');
+        if (!origin || new URL(origin).host !== url.host) return err(403, 'Bad origin');
+        if (!ID_RE.test(pid) || !(await isMember(pid, user.id))) return err(403, 'You are not part of this project.');
+        return env.ROOMS.get(env.ROOMS.idFromName(pid)).fetch(req);
+      }
+
+      if (route === 'GET /api/shared') {
+        const projects = await env.DB.prepare(
+          `SELECT s.id, s.name, s.owner_id FROM shared_projects s JOIN project_members m ON m.project_id = s.id WHERE m.user_id = ? ORDER BY s.created_at`,
+        ).bind(user.id).all<{ id: string; name: string; owner_id: string }>();
+        const out = [];
+        for (const sp of projects.results) {
+          const mem = await env.DB.prepare(
+            `SELECT p.user_id, p.name, p.username FROM project_members m JOIN profiles p ON p.user_id = m.user_id WHERE m.project_id = ? ORDER BY m.added_at`,
+          ).bind(sp.id).all<{ user_id: string; name: string; username: string | null }>();
+          out.push({ id: sp.id, name: sp.name, ownerId: sp.owner_id, mine: sp.owner_id === user.id, members: mem.results.map(m => ({ userId: m.user_id, name: m.name, username: m.username })) });
+        }
+        return json({ projects: out });
+      }
+
+      if (route === 'POST /api/shared') {
+        const b = await body<{ projectId?: string; name?: string }>(req);
+        const pid = typeof b?.projectId === 'string' ? b.projectId : '';
+        if (!ID_RE.test(pid)) return err(400, 'Bad request.');
+        const existing = await env.DB.prepare('SELECT owner_id FROM shared_projects WHERE id = ?').bind(pid).first<{ owner_id: string }>();
+        if (existing && existing.owner_id !== user.id) return err(409, 'That project already belongs to someone else.');
+        const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM shared_projects WHERE owner_id = ?').bind(user.id).first<{ n: number }>();
+        if (!existing && (count?.n ?? 0) >= 50) return err(429, 'You have shared too many projects.');
+        if (!existing) {
+          await env.DB.prepare('INSERT INTO shared_projects (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)').bind(pid, user.id, str(b?.name, 80) || 'Project', now()).run();
+          await env.DB.prepare('INSERT INTO project_members (project_id, user_id, added_at) VALUES (?, ?, ?)').bind(pid, user.id, now()).run();
+        } else if (b?.name) {
+          await env.DB.prepare('UPDATE shared_projects SET name = ? WHERE id = ?').bind(str(b.name, 80), pid).run();
+        }
+        return json({ ok: true });
+      }
+
+      if (route === 'POST /api/shared/invite') {
+        const b = await body<{ projectId?: string; userId?: string }>(req);
+        if (!b || typeof b.projectId !== 'string' || typeof b.userId !== 'string') return err(400, 'Bad request.');
+        const sp = await env.DB.prepare('SELECT owner_id FROM shared_projects WHERE id = ?').bind(b.projectId).first<{ owner_id: string }>();
+        if (!sp || sp.owner_id !== user.id) return err(403, 'Only the owner can add people.');
+        if (!(await areFriends(env, user.id, b.userId))) return err(403, 'You can only add friends.');
+        const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM project_members WHERE project_id = ?').bind(b.projectId).first<{ n: number }>();
+        if ((n?.n ?? 0) >= 20) return err(429, 'A project can have up to 20 people.');
+        await env.DB.prepare('INSERT OR IGNORE INTO project_members (project_id, user_id, added_at) VALUES (?, ?, ?)').bind(b.projectId, b.userId, now()).run();
+        return json({ ok: true });
+      }
+
+      if (route === 'POST /api/shared/remove') {
+        const b = await body<{ projectId?: string; userId?: string }>(req);
+        if (!b || typeof b.projectId !== 'string' || typeof b.userId !== 'string') return err(400, 'Bad request.');
+        const sp = await env.DB.prepare('SELECT owner_id FROM shared_projects WHERE id = ?').bind(b.projectId).first<{ owner_id: string }>();
+        if (!sp) return err(404, 'Project not found.');
+        if (b.userId === sp.owner_id) return err(400, 'The owner cannot leave. Stop sharing instead.');
+        if (sp.owner_id !== user.id && b.userId !== user.id) return err(403, 'You cannot remove other people.');
+        await env.DB.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').bind(b.projectId, b.userId).run();
+        return json({ ok: true });
+      }
+
+      if (route === 'POST /api/shared/stop') {
+        const b = await body<{ projectId?: string }>(req);
+        if (!b || typeof b.projectId !== 'string') return err(400, 'Bad request.');
+        const sp = await env.DB.prepare('SELECT owner_id FROM shared_projects WHERE id = ?').bind(b.projectId).first<{ owner_id: string }>();
+        if (!sp || sp.owner_id !== user.id) return err(403, 'Only the owner can stop sharing.');
+        await env.DB.prepare('DELETE FROM shared_projects WHERE id = ?').bind(b.projectId).run(); // members cascade
+        await env.ROOMS.get(env.ROOMS.idFromName(b.projectId)).fetch('https://room/purge');
+        return json({ ok: true });
       }
 
       if (route === 'POST /api/account/delete') {

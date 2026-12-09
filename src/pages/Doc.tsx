@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import { TextStyleKit } from '@tiptap/extension-text-style';
-import Highlight from '@tiptap/extension-highlight';
-import TextAlign from '@tiptap/extension-text-align';
-import Subscript from '@tiptap/extension-subscript';
-import Superscript from '@tiptap/extension-superscript';
-import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
-import { TaskList, TaskItem } from '@tiptap/extension-list';
-import Typography from '@tiptap/extension-typography';
+import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import { docExtensions } from '../doc/schema';
+import { fragmentName, getRoom, type Room } from '../shared/sync';
+import { useAuth } from '../auth';
+import CommentsPanel from '../shared/CommentsPanel';
 import Ribbon from '../doc/Ribbon';
 import Ruler from '../doc/Ruler';
-import { ImageX, ParaFormat, PageBreak, Search } from '../doc/extensions';
 import { dims, fontCss, pageOf, PX_PER_CM } from '../doc/pageSetup';
 import { printDoc } from '../doc/print';
 
-const cellBg = { backgroundColor: { default: null, parseHTML: (el: HTMLElement) => el.style.backgroundColor || el.getAttribute('data-bg') || null, renderHTML: (a: any) => a.backgroundColor ? { 'data-bg': a.backgroundColor, style: `background-color:${a.backgroundColor}` } : {} } };
-const TableCellX = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cellBg }; } });
-const TableHeaderX = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellBg }; } });
 import { uid, useProject, type Doc, type PageSetup } from '../store';
 import { Modal, download } from '../ui';
 import { toDocx, toMarkdown } from '../lib/exporters';
@@ -27,6 +20,7 @@ export default function DocPage() {
   const { pid, docId } = useParams();
   const { project: p, updateProject, log } = useProject(pid);
   const nav = useNavigate();
+  const room = useRoom(p?.shared ? pid : undefined);
   if (!p) return null;
   const doc = p.docs.find(d => d.id === docId) || p.docs[0];
   const create = () => {
@@ -42,16 +36,41 @@ export default function DocPage() {
         ))}
         <button className="ghost" onClick={create}>+ New doc</button>
       </div>
-      {!doc ? <div className="empty">No documents yet.</div> : <DocEditor key={doc.id} doc={doc} />}
+      {!doc ? <div className="empty">No documents yet.</div>
+        : p.shared && !room ? <div className="empty">Connecting to the shared project…</div>
+        : <DocEditor key={doc.id} doc={doc} room={room} />}
     </div>
   );
 }
 
-function DocEditor({ doc }: { doc: Doc }) {
+/** The live room for a shared project, once it has connected and synced (or after a short wait if offline). */
+function useRoom(pid?: string): Room | undefined {
+  const [room, setRoom] = useState<Room | undefined>();
+  useEffect(() => {
+    if (!pid) { setRoom(undefined); return; }
+    let done = false; const t0 = Date.now();
+    const tick = () => {
+      const r = getRoom(pid);
+      if (r && (r.provider.synced || Date.now() - t0 > 4000)) { done = true; setRoom(r); window.clearInterval(iv); }
+    };
+    const iv = window.setInterval(tick, 200); tick();
+    return () => { if (!done) window.clearInterval(iv); };
+  }, [pid]);
+  return room;
+}
+
+const CARET_COLORS = ['#C9694E', '#6F705A', '#7A4E2B', '#8C95A6', '#D9A441', '#93A174'];
+
+function DocEditor({ doc, room }: { doc: Doc; room?: Room }) {
   const { pid } = useParams();
   const { project: p, updateProject } = useProject(pid);
   const nav = useNavigate();
+  const { user, profile } = useAuth();
+  const myName = profile?.name || profile?.username || 'Me';
+  const myColor = CARET_COLORS[Math.max(0, p?.shared?.members.findIndex(m => m.userId === user?.id) ?? 0) % CARET_COLORS.length];
   const [title, setTitle] = useState(doc.title);
+  useEffect(() => { if (doc.title !== title && document.activeElement?.getAttribute('aria-label') !== 'Document title') setTitle(doc.title); }, [doc.title]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clickComment = useRef<(cid: string) => void>(() => {});
   const [codeOpen, setCodeOpen] = useState(false);
   const [saved, setSaved] = useState(true);
   const [findOpen, setFindOpen] = useState(false);
@@ -76,19 +95,20 @@ function DocEditor({ doc }: { doc: Doc }) {
   const setPage = (patch: Partial<PageSetup>) => updateProject(x => { const d = x.docs.find(y => y.id === doc.id); if (d) d.page = { ...(d.page || {}), ...patch }; });
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' } } }),
-      TextStyleKit.configure({ backgroundColor: false, lineHeight: false }),
-      Highlight.configure({ multicolor: true }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Subscript, Superscript,
-      Table.configure({ resizable: true }), TableRow, TableHeaderX, TableCellX,
-      TaskList, TaskItem.configure({ nested: true }),
-      ImageX.configure({ allowBase64: true }),
-      ParaFormat, PageBreak, Search, Typography,
+      ...docExtensions({ collab: !!room }),
+      ...(room ? [
+        Collaboration.configure({ document: room.doc, field: fragmentName(doc.id) }),
+        CollaborationCaret.configure({ provider: room.provider, user: { name: myName, color: myColor } }),
+      ] : []),
     ],
-    content: doc.html,
+    content: room ? undefined : doc.html,
     shouldRerenderOnTransaction: true,
     editorProps: {
+      handleClick: (view, pos) => {
+        const mark = view.state.doc.resolve(pos).marks().find(m => m.type.name === 'comment');
+        if (mark?.attrs.cid) clickComment.current(mark.attrs.cid as string);
+        return false;
+      },
       handleKeyDown: (_v, e) => {
         const mod = e.ctrlKey || e.metaKey;
         if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true); return true; }
@@ -97,7 +117,7 @@ function DocEditor({ doc }: { doc: Doc }) {
       },
     },
     onUpdate: ({ editor }) => save(editor.getHTML()),
-  });
+  }, [room?.doc]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     const el = pageRef.current; if (!el) return;
@@ -133,6 +153,7 @@ function DocEditor({ doc }: { doc: Doc }) {
       </div>
       <Ribbon editor={editor} page={pg} setPage={setPage} onCode={() => setCodeOpen(true)} findOpen={findOpen} setFindOpen={setFindOpen} zoom={zoom} setZoom={setZoom} spell={spell} setSpell={setSpell} notify={notify} />
       {findOpen && <FindBar editor={editor} onClose={() => { editor.commands.setSearch('', false); setFindOpen(false); editor.commands.focus(); }} />}
+      <div className={room ? 'deskrow' : undefined}>
       <div className="desk">
         <div style={{ zoom, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <Ruler width={w} left={pg.left} right={pg.right} zoom={zoom} onChange={(l, r) => setPage({ left: l, right: r })} />
@@ -143,9 +164,11 @@ function DocEditor({ doc }: { doc: Doc }) {
           </div>
         </div>
       </div>
+      {room && <CommentsPanel editor={editor} room={room} docId={doc.id} me={{ id: user?.id ?? '', name: myName, color: myColor }} registerClick={fn => { clickComment.current = fn; }} notify={notify} />}
+      </div>
       <div className="statusbar mono" style={{ fontSize: 12 }}>
         <span>{words} words · about {pages} page{pages === 1 ? '' : 's'} · {pg.size.toUpperCase()} {pg.landscape ? 'landscape' : 'portrait'}</span>
-        <span>{toast || (saved ? 'Saved on this device' : 'Saving…')}</span>
+        <span>{toast || (room ? 'Live with your team' : saved ? 'Saved on this device' : 'Saving…')}</span>
       </div>
       {codeOpen && <InsertCode editor={editor} onClose={() => setCodeOpen(false)} sources={[
         ...p.snippets.map(s => ({ label: s.name, code: s.code, lang: s.lang })),

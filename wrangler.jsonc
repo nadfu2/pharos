@@ -11,6 +11,10 @@
     // Only /api/* runs the Worker first
     "run_worker_first": ["/api/*"]
   },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "ProjectRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ProjectRoom"] }],
   "d1_databases": [
     {
       "binding": "DB",

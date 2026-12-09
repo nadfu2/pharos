@@ -62,6 +62,9 @@ export default function Modules() {
             </div>
             <div className="row">
               <StatusPill status={u.status} onChange={s => updateProject((x, st) => { x.units[i].status = s; if (s === 'done') log(st, `${u.title} marked done`, x.id); })} />
+              <label className="row mono" style={{ gap: 6 }}>Start
+                <input type="date" className="field" style={{ width: 'auto', minHeight: 34 }} value={u.start || ''} onChange={e => edit(x => { x.start = e.target.value || undefined; })} />
+              </label>
               <label className="row mono" style={{ gap: 6 }}>Due
                 <input type="date" className="field" style={{ width: 'auto', minHeight: 34 }} value={u.due || ''} onChange={e => edit(x => { x.due = e.target.value || undefined; })} />
               </label>

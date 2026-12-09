@@ -106,7 +106,9 @@ async function fromPdf(buf: ArrayBuffer): Promise<Line[]> {
   const bigs = [...new Set(sizes.filter(s => s >= body * 1.15))].sort((a, b) => b - a);
 
   const out: Line[] = [];
+  let pageNo = 0;
   for (const items of perPage) {
+    pageNo++;
     // group into visual lines by baseline
     items.sort((a, b) => b.y - a.y || a.x - b.x);
     const rows: Item[][] = [];
@@ -121,7 +123,7 @@ async function fromPdf(buf: ArrayBuffer): Promise<Line[]> {
       let prevEnd = -Infinity;
       for (const it of row) {
         const gap = it.x - prevEnd;
-        if (cells.length && gap < it.size * 1.6) cells[cells.length - 1].t += (gap > it.size * 0.15 ? ' ' : '') + it.str;
+        if (cells.length && gap < it.size * 0.8) cells[cells.length - 1].t += (gap > it.size * 0.15 ? ' ' : '') + it.str;
         else cells.push({ t: it.str, x: it.x });
         prevEnd = it.x + it.w;
       }
@@ -131,8 +133,8 @@ async function fromPdf(buf: ArrayBuffer): Promise<Line[]> {
       const level = bigs.indexOf(Math.round(size * 2) / 2);
       const heading = level >= 0 && text.length < 110 && cells.length === 1 ? (Math.min(level + 1, 3) as 1 | 2 | 3) : undefined;
       const bullet = /^[•·▪◦●○■□]\s*/.test(text) || /^[-–—*]\s+\S/.test(text);
-      const line: Line = { text: text.replace(/^[•·▪◦●○■□]\s*/, ''), heading, bullet: bullet || undefined };
-      if (cells.length >= 2 && !heading) { line.cells = cells.map(c => c.t.trim()); line.xs = cells.map(c => c.x); }
+      const line: Line = { text: text.replace(/^[•·▪◦●○■□]\s*/, ''), heading, bullet: bullet || undefined, xs: cells.map(c => c.x), y: row[0].y, page: pageNo };
+      if (cells.length >= 2 && !heading) line.cells = cells.map(c => c.t.trim());
       out.push(line);
     }
   }

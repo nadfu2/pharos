@@ -5,20 +5,20 @@ import { Modal } from '../ui';
 import { extractLines, ExtractError } from '../lib/extract';
 import { parseSyllabus, type Line, type Parsed } from '../lib/syllabus';
 
-interface Draft { key: string; include: boolean; title: string; due: string; topics: string; readings: string; tasks: string; outcome: string }
+interface Draft { key: string; include: boolean; title: string; start: string; due: string; topics: string; examples: string; readings: string; tasks: string; outcome: string }
 
 const toDraft = (u: Parsed['units'][number]): Draft => ({
-  key: uid(), include: true, title: u.title, due: u.due || '', topics: u.topics.join('\n'), readings: u.readings.join('\n'), tasks: u.tasks.join('\n'), outcome: u.outcome,
+  key: uid(), include: true, title: u.title, start: u.start || '', due: u.due || '', topics: u.topics.join('\n'), examples: u.examples.join('\n'), readings: u.readings.join('\n'), tasks: u.tasks.join('\n'), outcome: u.outcome,
 });
 const split = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
 
 function toUnit(d: Draft): Unit {
   const blocks: Block[] = [];
   const topics = split(d.topics);
-  if (topics.length || d.outcome.trim()) blocks.push({ id: uid(), type: 'plan', plan: { concepts: topics, examples: [], outcome: d.outcome.trim() } });
-  if (split(d.readings).length) blocks.push({ id: uid(), type: 'note', title: 'Readings', text: split(d.readings).map(x => `• ${x}`).join('\n') });
+  if (topics.length || split(d.examples).length || d.outcome.trim()) blocks.push({ id: uid(), type: 'plan', plan: { concepts: topics, examples: split(d.examples), outcome: d.outcome.trim() } });
+  if (split(d.readings).length) blocks.push({ id: uid(), type: 'note', title: 'Readings & resources', text: split(d.readings).map(x => `• ${x}`).join('\n') });
   if (split(d.tasks).length) blocks.push({ id: uid(), type: 'note', title: 'Assignments & deadlines', text: split(d.tasks).map(x => `• ${x}`).join('\n') });
-  return { id: uid(), title: d.title.trim() || 'Untitled', status: 'todo', due: d.due || undefined, blocks };
+  return { id: uid(), title: d.title.trim() || 'Untitled', status: 'todo', start: d.start || undefined, due: d.due || undefined, blocks };
 }
 
 const isBlankDefault = (p: Project) => p.units.every(u => !u.blocks.length && new RegExp(`^(Module|Stage) \\d+$`).test(u.title));
@@ -39,6 +39,7 @@ export default function SyllabusImport({ project, onClose }: { project: Project;
   const [addEvents, setAddEvents] = useState(true);
   const [keepFile, setKeepFile] = useState(true);
   const [chunks, setChunks] = useState(6);
+  const [tabs, setTabs] = useState<Record<number, boolean>>({});
 
   const load = async (f: File | undefined | null) => {
     if (!f) return;
@@ -47,7 +48,7 @@ export default function SyllabusImport({ project, onClose }: { project: Project;
       const ls = await extractLines(f);
       const res = parseSyllabus(ls);
       if (!res.units.length) throw new ExtractError('I could read the file but found no topics to turn into modules. Is it the full syllabus?');
-      setFile(f); setLines(ls); setParsed(res); setDrafts(res.units.map(toDraft)); setChunks(Math.max(2, Math.min(12, res.units.length)));
+      setFile(f); setLines(ls); setParsed(res); setDrafts(res.units.map(toDraft)); setTabs({}); setChunks(Math.max(2, Math.min(12, res.units.length)));
       setOpen(null);
     } catch (e) {
       setError(e instanceof ExtractError ? e.message : 'Something went wrong reading that file. Try a different copy of it.');
@@ -66,7 +67,7 @@ export default function SyllabusImport({ project, onClose }: { project: Project;
     const a = ds[i - 1], b = ds[i];
     const join = (x: string, y: string) => [x, y].filter(Boolean).join('\n');
     const next = ds.slice();
-    next[i - 1] = { ...a, topics: join(a.topics, b.topics), readings: join(a.readings, b.readings), tasks: join(a.tasks, b.tasks), outcome: [a.outcome, b.outcome].filter(Boolean).join(' '), due: b.due || a.due };
+    next[i - 1] = { ...a, topics: join(a.topics, b.topics), examples: join(a.examples, b.examples), readings: join(a.readings, b.readings), tasks: join(a.tasks, b.tasks), outcome: [a.outcome, b.outcome].filter(Boolean).join(' '), start: a.start || b.start, due: b.due || a.due };
     next.splice(i, 1);
     return next;
   });
@@ -82,6 +83,11 @@ export default function SyllabusImport({ project, onClose }: { project: Project;
       try { await set(`file:${id}`, file); fileMeta = { id, name: file.name, size: file.size, type: file.type, added: Date.now(), folder: 'Syllabus' }; } catch { /* storage full: skip keeping the copy */ }
     }
     const units = chosen.map(toUnit);
+    const extra = (parsed?.tables ?? []).map((t, i) => (tabs[i] ? t : null)).filter(Boolean) as Parsed['tables'];
+    const tableBlocks: Block[] = extra.map(t => ({ id: uid(), type: 'table', title: t.title, table: { columns: t.columns, rows: t.rows } }));
+    if (tableBlocks.length) {
+      if (units.length) units[0].blocks.push(...tableBlocks);
+    }
     updateProject((x, s) => {
       x.units = replace ? units : [...x.units, ...units];
       if (addEvents) for (const e of events) if (!x.events.some(y => y.date === e.date && y.title === e.title)) x.events.push({ id: uid(), date: e.date, title: e.title });
@@ -132,13 +138,17 @@ export default function SyllabusImport({ project, onClose }: { project: Project;
                     {split(d.topics).length} topic{split(d.topics).length === 1 ? '' : 's'}
                     {split(d.readings).length ? ` · ${split(d.readings).length} reading${split(d.readings).length === 1 ? '' : 's'}` : ''}
                     {split(d.tasks).length ? ` · ${split(d.tasks).length} task${split(d.tasks).length === 1 ? '' : 's'}` : ''}
-                    {d.due ? ` · due ${d.due}` : ''}
+                    {d.start && d.due ? ` · ${d.start} → ${d.due}` : d.due ? ` · due ${d.due}` : ''}
                   </span>
                   {open === d.key && (
                     <div className="col" style={{ gap: 8 }}>
-                      <label className="lbl"><span>Due</span><input type="date" className="field" style={{ width: 'auto' }} value={d.due} onChange={e => patch(d.key, { due: e.target.value })} /></label>
+                      <div className="row" style={{ gap: 12 }}>
+                        <label className="lbl"><span>Start</span><input type="date" className="field" style={{ width: 'auto' }} value={d.start} onChange={e => patch(d.key, { start: e.target.value })} /></label>
+                        <label className="lbl"><span>Due</span><input type="date" className="field" style={{ width: 'auto' }} value={d.due} onChange={e => patch(d.key, { due: e.target.value })} /></label>
+                      </div>
                       <label className="lbl"><span>Topics (one per line)</span><textarea className="field" rows={4} value={d.topics} onChange={e => patch(d.key, { topics: e.target.value })} /></label>
-                      <label className="lbl"><span>Readings</span><textarea className="field" rows={2} value={d.readings} onChange={e => patch(d.key, { readings: e.target.value })} /></label>
+                      <label className="lbl"><span>Projects &amp; practice</span><textarea className="field" rows={2} value={d.examples} onChange={e => patch(d.key, { examples: e.target.value })} /></label>
+                      <label className="lbl"><span>Readings &amp; resources</span><textarea className="field" rows={2} value={d.readings} onChange={e => patch(d.key, { readings: e.target.value })} /></label>
                       <label className="lbl"><span>Assignments &amp; deadlines</span><textarea className="field" rows={2} value={d.tasks} onChange={e => patch(d.key, { tasks: e.target.value })} /></label>
                       {i > 0 && <button className="ghost" onClick={() => mergeUp(i)}>Merge into “{drafts[i - 1].title}”</button>}
                     </div>
@@ -166,6 +176,12 @@ export default function SyllabusImport({ project, onClose }: { project: Project;
               )}
               {replace && !isBlankDefault(project) && <p style={{ fontSize: 13, color: '#B4452B' }}>This will delete the {word.toLowerCase()}s you’ve already filled in.</p>}
               {events.length > 0 && <label className="row" style={{ gap: 8, fontSize: 14 }}><input type="checkbox" checked={addEvents} onChange={e => setAddEvents(e.target.checked)} /> Add {events.length} assessment date{events.length === 1 ? '' : 's'} to the Planner</label>}
+              {(parsed.tables ?? []).map((t, i) => (
+                <label key={i} className="row" style={{ gap: 8, fontSize: 14 }}>
+                  <input type="checkbox" checked={!!tabs[i]} onChange={e => setTabs(x => ({ ...x, [i]: e.target.checked }))} />
+                  Also add the table “{t.title}” ({t.rows.length} rows) to the first {word.toLowerCase()}
+                </label>
+              ))}
               <label className="row" style={{ gap: 8, fontSize: 14 }}><input type="checkbox" checked={keepFile} onChange={e => setKeepFile(e.target.checked)} /> Keep a copy of the file in Files (this browser only)</label>
             </div>
             <button className="btn" disabled={!chosen.length} onClick={apply}>Import {chosen.length} {word.toLowerCase()}{chosen.length === 1 ? '' : 's'}</button>

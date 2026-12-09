@@ -15,7 +15,7 @@ export interface Block {
   links?: LinkItem[];
   text?: string;
 }
-export interface Unit { id: string; title: string; status: Status; due?: string; blocks: Block[] }
+export interface Unit { id: string; title: string; status: Status; start?: string; due?: string; blocks: Block[] }
 export interface CalEvent { id: string; date: string; time?: string; title: string; color?: string }
 export interface FileMeta { id: string; name: string; size: number; type: string; added: number; folder: string }
 export interface Message { id: string; author: string; text: string; at: number }

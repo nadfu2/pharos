@@ -1,0 +1,39 @@
+import { lazy, Suspense } from 'react';
+import { Route, Routes, Link } from 'react-router-dom';
+import { TopBar } from './ui';
+import Home from './pages/Home';
+import Friends from './pages/Friends';
+import ProjectLayout, { Overview } from './pages/Project';
+import Modules from './pages/Modules';
+import Planner from './pages/Planner';
+import Files from './pages/Files';
+import Minis from './pages/Minis';
+import Discussion from './pages/Discussion';
+import Reflections from './pages/Reflections';
+import Code from './pages/Code';
+const DocPage = lazy(() => import('./pages/Doc'));
+
+export default function App() {
+  return (
+    <div className="wrap">
+      <TopBar />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/friends" element={<Friends />} />
+        <Route path="/p/:pid" element={<ProjectLayout />}>
+          <Route index element={<Overview />} />
+          <Route path="modules" element={<Modules />} />
+          <Route path="planner" element={<Planner />} />
+          <Route path="files" element={<Files />} />
+          <Route path="mini" element={<Minis />} />
+          <Route path="discussion" element={<Discussion />} />
+          <Route path="reflections" element={<Reflections />} />
+          <Route path="code" element={<Code />} />
+          <Route path="doc" element={<Suspense fallback={<span className="muted">Loading editor…</span>}><DocPage /></Suspense>} />
+          <Route path="doc/:docId" element={<Suspense fallback={<span className="muted">Loading editor…</span>}><DocPage /></Suspense>} />
+        </Route>
+        <Route path="*" element={<div className="empty">Page not found. <Link to="/" style={{ textDecoration: 'underline' }}>Go home</Link></div>} />
+      </Routes>
+    </div>
+  );
+}
